@@ -124,26 +124,43 @@ namespace SpaceEngineersMcpBridge
                             matchedBlocks.Add(termBlk);
                     }
 
-                    MethodInfo removeGroupMethod = typeof(MyCubeGrid).GetMethod(
-                        "RemoveGroupByName",
-                        BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
-                    MethodInfo addGroupMethod = typeof(MyCubeGrid).GetMethod(
-                        "AddGroup",
-                        BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
-                        null,
-                        new Type[] { typeof(MyObjectBuilder_BlockGroup) },
-                        null);
-
-                    if (addGroupMethod != null)
+                    if (matchedBlocks.Count > 0)
                     {
-                        if (removeGroupMethod != null)
-                            removeGroupMethod.Invoke(myGrid, new object[] { createGroupName });
-                        var grpOb = new MyObjectBuilder_BlockGroup { Name = createGroupName };
+                        var entityIds = new List<long>();
                         foreach (MyTerminalBlock tb in matchedBlocks)
                         {
-                            grpOb.Blocks.Add(tb.Position);
+                            entityIds.Add(tb.EntityId);
                         }
-                        addGroupMethod.Invoke(myGrid, new object[] { grpOb });
+
+                        // Invoke MyCubeGrid.OnModifyGroupSuccess(name, blockEntityIds) — registers in BOTH MyCubeGrid.BlockGroups & MyGridTerminalSystem!
+                        MethodInfo onModifyGrpMethod = typeof(MyCubeGrid).GetMethod(
+                            "OnModifyGroupSuccess",
+                            BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+                        if (onModifyGrpMethod != null)
+                        {
+                            onModifyGrpMethod.Invoke(myGrid, new object[] { createGroupName, entityIds });
+                        }
+                        else
+                        {
+                            ConstructorInfo bgCtor = typeof(MyBlockGroup).GetConstructor(
+                                BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
+                                null, Type.EmptyTypes, null);
+                            FieldInfo blocksField = typeof(MyBlockGroup).GetField(
+                                "Blocks", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+                            if (bgCtor != null && blocksField != null)
+                            {
+                                var liveGrp = (MyBlockGroup)bgCtor.Invoke(null);
+                                liveGrp.Name.Clear().Append(createGroupName);
+                                var set = blocksField.GetValue(liveGrp) as HashSet<MyTerminalBlock>;
+                                if (set != null)
+                                {
+                                    foreach (MyTerminalBlock tb in matchedBlocks) set.Add(tb);
+                                }
+                                if (myGrid.GridSystems != null && myGrid.GridSystems.TerminalSystem != null)
+                                    myGrid.GridSystems.TerminalSystem.AddUpdateGroup(liveGrp, true, true);
+                            }
+                        }
+
                         results.Add("Created/updated group '" + createGroupName + "' with " + matchedBlocks.Count + " blocks.");
                     }
                 }
@@ -248,23 +265,43 @@ namespace SpaceEngineersMcpBridge
                 string groupName = ParamHelper.GetString(b, "target_group", "");
 
                 MyObjectBuilder_ToolbarItem tbOb = null;
-                FieldInfo gridGroupsField = typeof(MyCubeGrid).GetField(
-                    "BlockGroups", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
-                var gridBlockGroups = (myGrid != null && gridGroupsField != null)
-                    ? (gridGroupsField.GetValue(myGrid) as List<MyBlockGroup>)
-                    : null;
-                if (!string.IsNullOrEmpty(groupName) && gridBlockGroups != null)
+                if (!string.IsNullOrEmpty(groupName) && myGrid != null)
                 {
-                    foreach (MyBlockGroup grp in gridBlockGroups)
+                    MyBlockGroup foundGrp = null;
+                    if (myGrid.GridSystems != null && myGrid.GridSystems.TerminalSystem != null && myGrid.GridSystems.TerminalSystem.BlockGroups != null)
                     {
-                        if (string.Equals(grp.Name.ToString(), groupName, StringComparison.OrdinalIgnoreCase))
+                        foreach (MyBlockGroup grp in myGrid.GridSystems.TerminalSystem.BlockGroups)
                         {
-                            var grpOb = MyToolbarItemFactory.TerminalGroupObjectBuilderFromGroup(grp);
-                            grpOb._Action = actionId;
-                            grpOb.BlockEntityId = cockpit.EntityId;
-                            tbOb = grpOb;
-                            break;
+                            if (grp != null && grp.Name != null && string.Equals(grp.Name.ToString(), groupName, StringComparison.OrdinalIgnoreCase))
+                            {
+                                foundGrp = grp;
+                                break;
+                            }
                         }
+                    }
+                    if (foundGrp == null)
+                    {
+                        FieldInfo gridGroupsField = typeof(MyCubeGrid).GetField(
+                            "BlockGroups", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+                        var gridBlockGroups = gridGroupsField != null ? (gridGroupsField.GetValue(myGrid) as List<MyBlockGroup>) : null;
+                        if (gridBlockGroups != null)
+                        {
+                            foreach (MyBlockGroup grp in gridBlockGroups)
+                            {
+                                if (grp != null && grp.Name != null && string.Equals(grp.Name.ToString(), groupName, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    foundGrp = grp;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if (foundGrp != null)
+                    {
+                        var grpOb = MyToolbarItemFactory.TerminalGroupObjectBuilderFromGroup(foundGrp);
+                        grpOb._Action = actionId;
+                        grpOb.BlockEntityId = cockpit.EntityId;
+                        tbOb = grpOb;
                     }
                 }
                 else
@@ -295,6 +332,7 @@ namespace SpaceEngineersMcpBridge
                     if (tbItem != null)
                     {
                         cockpit.Toolbar.SetItemAtIndex(slotIdx, tbItem);
+                        try { tbItem.Update(cockpit, cockpit.OwnerId, false); } catch { }
                         boundCount++;
                     }
                 }

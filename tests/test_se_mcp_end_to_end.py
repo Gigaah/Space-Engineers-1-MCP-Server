@@ -214,3 +214,190 @@ def test_canonical_build_3_hybrid_shuttle_and_plugin_dll(tmp_path: Path) -> None
         )
     if (mcp_srv.CFG.bin64_path / "VRage.dll").exists():
         assert dll_path.exists() and dll_path.stat().st_size > 20000
+
+
+def test_manual_character_connected_build_order_and_closed_loop_verifier() -> None:
+    from se_mcp.manual_builder import plan_connected_build_order, verify_grid_against_blueprint
+    from se_mcp.orientation import occupied_cells
+
+    bp_name = "Test_Scrambled_Manual_Ship"
+    mcp_srv.se_create_blueprint(bp_name, grid_size="Small", is_static=False)
+
+    # Deliberately place blocks in an invalid disconnected manual order (wingtips & tail thruster listed BEFORE spine!)
+    mcp_srv.se_place_blocks_batch(
+        blueprint_name=bp_name,
+        blocks=[
+            # Far wingtip thrusters first (x = -4 and x = +4)
+            {"subtype": "Thrust/SmallBlockSmallAtmosphericThrust", "min": [-4, 0, 0], "forward": "Down", "up": "Forward"},
+            {"subtype": "Thrust/SmallBlockSmallAtmosphericThrust", "min": [4, 0, 0], "forward": "Down", "up": "Forward"},
+            # Rear thruster (z = 4)
+            {"subtype": "Thrust/SmallBlockSmallHydrogenThrust", "min": [0, 0, 4], "forward": "Backward", "up": "Up"},
+            # Wing armor arms connecting x = +-1..+-3
+            {"subtype": "SmallBlockArmorBlock", "min": [-3, 0, 0]},
+            {"subtype": "SmallBlockArmorBlock", "min": [-2, 0, 0]},
+            {"subtype": "SmallBlockArmorBlock", "min": [2, 0, 0]},
+            {"subtype": "SmallBlockArmorBlock", "min": [3, 0, 0]},
+            # Core battery (3x2x3 occupying x=-1..1, y=0..1, z=1..3), gyro, and cockpit (3x3x6 occupying x=-1..1, y=0..2, z=-5..0)
+            {"subtype": "BatteryBlock/SmallBlockBatteryBlock", "min": [-1, 0, 1], "custom_name": "Ship Battery"},
+            {"subtype": "Gyro/SmallBlockGyro", "min": [0, 2, 1], "custom_name": "Ship Gyro"},
+            {"subtype": "Cockpit/DBSmallBlockFighterCockpit", "min": [-1, 0, -5], "custom_name": "Ship Cockpit"},
+        ],
+    )
+
+    doc = mcp_srv.WORKSPACES[bp_name]
+    plan = plan_connected_build_order(doc.primary_grid)
+    assert plan["is_single_connected_component"] is True
+    ordered = plan["ordered_blocks"]
+    assert len(ordered) == 10
+
+    # Verify EVERY block after block 0 is strictly face-adjacent to at least one already-placed cell!
+    placed_cells: set[tuple[int, int, int]] = set()
+    neighbors = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]
+    for idx, blk in enumerate(ordered):
+        b_cells = blk.cells()
+        if idx > 0:
+            touches_existing = any(
+                (cx + dx, cy + dy, cz + dz) in placed_cells
+                for (cx, cy, cz) in b_cells
+                for (dx, dy, dz) in neighbors
+            )
+            assert touches_existing, f"Block {idx} ({blk.key} at {blk.min_pos}) was scheduled before any neighbor!"
+        placed_cells.update(b_cells)
+
+    # Simulate partial & faulty live grid state (cockpit welded, battery half-welded, wrong orientation on rear thruster, rest missing)
+    partial_live_state = {
+        "grid_id": 99901,
+        "display_name": bp_name,
+        "grid_size": "Small",
+        "is_static": False,
+        "total_blocks": 3,
+        "blocks": [
+            {
+                "type_id": "Cockpit",
+                "subtype_name": "DBSmallBlockFighterCockpit",
+                "key": "Cockpit/DBSmallBlockFighterCockpit",
+                "min": [-1, 0, -5],
+                "max": [1, 2, 0],
+                "forward": "Forward",
+                "up": "Up",
+                "build_ratio": 1.0,
+                "integrity_ratio": 1.0,
+                "is_full_integrity": True,
+                "custom_name": "Ship Cockpit",
+                "missing_components": {},
+            },
+            {
+                "type_id": "BatteryBlock",
+                "subtype_name": "SmallBlockBatteryBlock",
+                "key": "BatteryBlock/SmallBlockBatteryBlock",
+                "min": [-1, 0, 1],
+                "max": [1, 1, 3],
+                "forward": "Forward",
+                "up": "Up",
+                "build_ratio": 0.35,
+                "integrity_ratio": 0.35,
+                "is_full_integrity": False,
+                "custom_name": "Ship Battery",
+                "missing_components": {"PowerCell": 12, "Computer": 2},
+            },
+            {
+                # Wrong orientation (Forward instead of Backward!)
+                "type_id": "Thrust",
+                "subtype_name": "SmallBlockSmallHydrogenThrust",
+                "key": "Thrust/SmallBlockSmallHydrogenThrust",
+                "min": [0, 0, 4],
+                "max": [0, 0, 4],
+                "forward": "Forward",
+                "up": "Up",
+                "build_ratio": 1.0,
+                "integrity_ratio": 1.0,
+                "is_full_integrity": True,
+                "custom_name": None,
+                "missing_components": {},
+            },
+        ],
+    }
+
+    report_partial = verify_grid_against_blueprint(doc, partial_live_state, mcp_srv.CATALOG)
+    assert report_partial["verified_complete"] is False
+    assert report_partial["expected_block_count"] == 10
+    assert report_partial["fully_welded_count"] == 1
+    assert report_partial["incomplete_weld_count"] == 1
+    assert report_partial["mismatched_block_count"] == 1
+    assert report_partial["missing_block_count"] == 7
+    assert report_partial["remaining_missing_components"]["PowerCell"] >= 12
+    # Wing root blocks at x=-2 and x=+2 touch Cockpit/Battery (x=-1..1), whereas x=-4/+4 wingtips do NOT yet!
+    buildable_mins = {tuple(b["min"]) for b in report_partial["next_buildable_missing_blocks"]}
+    assert (-2, 0, 0) in buildable_mins and (2, 0, 0) in buildable_mins
+    assert (-4, 0, 0) not in buildable_mins and (4, 0, 0) not in buildable_mins
+
+    # Simulate 100% completed and welded live grid state -> verified_complete MUST be True!
+    complete_live_blocks = []
+    for blk in ordered:
+        cells = blk.cells()
+        max_c = [max(c[0] for c in cells), max(c[1] for c in cells), max(c[2] for c in cells)]
+        complete_live_blocks.append(
+            {
+                "type_id": blk.type_id,
+                "subtype_name": blk.subtype_name,
+                "key": blk.key,
+                "min": list(blk.min_pos),
+                "max": max_c,
+                "forward": blk.forward,
+                "up": blk.up,
+                "build_ratio": 1.0,
+                "integrity_ratio": 1.0,
+                "is_full_integrity": True,
+                "custom_name": blk.custom_name,
+                "missing_components": {},
+            }
+        )
+    report_done = verify_grid_against_blueprint(
+        doc,
+        {
+            "grid_id": 99901,
+            "display_name": bp_name,
+            "grid_size": "Small",
+            "is_static": False,
+            "total_blocks": len(complete_live_blocks),
+            "blocks": complete_live_blocks,
+        },
+        mcp_srv.CATALOG,
+    )
+    assert report_done["verified_complete"] is True
+    assert report_done["placement_progress_percent"] == 100.0
+    assert report_done["weld_completion_percent"] == 100.0
+    assert report_done["remaining_missing_components"] == {}
+
+
+def test_v12_tool_count_and_live_com_offset_normalization() -> None:
+    import asyncio
+    from se_mcp.installer_verify import EXPECTED_TOOL_COUNT
+
+    assert EXPECTED_TOOL_COUNT == 54
+    tools = asyncio.run(mcp_srv.mcp.list_tools())
+    tool_names = {t.name for t in tools}
+    assert len(tool_names) == 54
+    expected_v12_tools = {
+        "se_get_character_state",
+        "se_character_control",
+        "se_character_equip",
+        "se_manage_character_inventory",
+        "se_character_place_block",
+        "se_character_weld_blocks",
+        "se_character_grind_blocks",
+        "se_verify_build_progress",
+        "se_character_build_blueprint",
+        "se_character_enter_cockpit",
+        "se_character_configure_cockpit",
+        "se_character_pilot_action",
+        "se_save_world",
+    }
+    assert expected_v12_tools.issubset(tool_names)
+
+    # Verify analyzer normalizes center_of_mass_blocks relative to primary_grid.position on live-offset grids
+    mcp_srv.se_create_blueprint("Test_Live_Offset_CoM", grid_size="Small", is_static=False, seed_block="SmallBlockArmorBlock")
+    doc = mcp_srv.WORKSPACES["Test_Live_Offset_CoM"]
+    doc.primary_grid.position = (53510.0, -26760.0, 12002.0)
+    audit = mcp_srv.se_analyze_grid(blueprint_name="Test_Live_Offset_CoM")
+    assert audit["mass_and_balance"]["center_of_mass_blocks"] == [0.0, 0.0, 0.0]

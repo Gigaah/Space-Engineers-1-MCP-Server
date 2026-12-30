@@ -112,9 +112,12 @@ def analyze_blueprint(
 
             # Block center in primary grid coordinates (approximate for subgrids via position offset)
             dx, dy, dz = rotated_size(blk.size, blk.forward, blk.up)
-            cx = (blk.min_pos[0] + (dx - 1) * 0.5) * g_cell_m + grid.position[0]
-            cy = (blk.min_pos[1] + (dy - 1) * 0.5) * g_cell_m + grid.position[1]
-            cz = (blk.min_pos[2] + (dz - 1) * 0.5) * g_cell_m + grid.position[2]
+            rel_pos_x = grid.position[0] - main_grid.position[0]
+            rel_pos_y = grid.position[1] - main_grid.position[1]
+            rel_pos_z = grid.position[2] - main_grid.position[2]
+            cx = (blk.min_pos[0] + (dx - 1) * 0.5) * g_cell_m + rel_pos_x
+            cy = (blk.min_pos[1] + (dy - 1) * 0.5) * g_cell_m + rel_pos_y
+            cz = (blk.min_pos[2] + (dz - 1) * 0.5) * g_cell_m + rel_pos_z
             com_accum[0] += cx * b_mass
             com_accum[1] += cy * b_mass
             com_accum[2] += cz * b_mass

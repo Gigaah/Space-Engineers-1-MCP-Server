@@ -689,6 +689,13 @@ namespace SpaceEngineersMcpBridge
             MatrixD curMat = currentGrid.WorldMatrix;
             snapshot.PositionAndOrientation = new MyPositionAndOrientation(curMat);
 
+            bool stagedOrigStatic;
+            bool wasStaged = _stagedWasStatic.TryGetValue(oldId, out stagedOrigStatic);
+            if (wasStaged)
+            {
+                snapshot.IsStatic = true;
+            }
+
             List<MyObjectBuilder_CubeGrid> undoList;
             _undoStacks.TryGetValue(oldId, out undoList);
             List<MyObjectBuilder_CubeGrid> redoList;
@@ -699,6 +706,11 @@ namespace SpaceEngineersMcpBridge
             MyAPIGateway.Entities.RemapObjectBuilder(snapshot);
             IMyEntity newEnt = MyAPIGateway.Entities.CreateFromObjectBuilderAndAdd(snapshot);
 
+            if (wasStaged)
+            {
+                _stagedWasStatic.Remove(oldId);
+                _stagedWasStatic[newEnt.EntityId] = stagedOrigStatic;
+            }
             if (undoList != null)
             {
                 _undoStacks.Remove(oldId);

@@ -1,10 +1,10 @@
-"""Build self-contained Windows 11/10 V1.1 single-file .cmd installer and SHA-256 notes into dist/.
+"""Build self-contained Windows 11/10 V1.2 single-file .cmd installer and SHA-256 notes into dist/.
 
 Matches Do-more Designer MCP & C-more 6.8 EA9 MCP packaging conventions:
-  1. dist/Space-Engineers-1-MCP-InstallerV1.1.cmd
+  1. dist/Space-Engineers-1-MCP-InstallerV1.2.cmd
      Single-file self-extracting Windows installer (pure ASCII + CRLF,
      SHA-256 verified embedded payload, launches scripts/SmartInstaller.ps1 directly).
-  2. dist/Space-Engineers-1-MCP-InstallerV1.1-Revision-Notes--And-SHA256-Hashes.txt
+  2. dist/Space-Engineers-1-MCP-InstallerV1.2-Revision-Notes--And-SHA256-Hashes.txt
      Complete revision notes history and SHA-256 hashes (pure ASCII + CRLF).
 """
 
@@ -18,8 +18,8 @@ import textwrap
 import zipfile
 from pathlib import Path
 
-RELEASE_VERSION = "V1.1"
-PACKAGE_VERSION = "1.1.0"
+RELEASE_VERSION = "V1.2"
+PACKAGE_VERSION = "1.2.0"
 PAYLOAD_BEGIN = ":::SE1_MCP_PAYLOAD_ZIP_BEGIN:::"
 PAYLOAD_END = ":::SE1_MCP_PAYLOAD_ZIP_END:::"
 
@@ -126,7 +126,7 @@ def build_zip_payload_bytes(
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for src_path, arcname in entries:
             data = _normalize_bytes(src_path)
-            zi = zipfile.ZipInfo(arcname, date_time=(2026, 12, 29, 0, 0, 0))
+            zi = zipfile.ZipInfo(arcname, date_time=(2026, 12, 30, 0, 0, 0))
             zi.compress_type = zipfile.ZIP_DEFLATED
             zi.external_attr = 0o644 << 16
             zf.writestr(zi, data)
@@ -241,8 +241,8 @@ def format_revision_notes_and_hashes(
         "SPACE ENGINEERS 1 MCP SERVER & IN-GAME BRIDGE PLUGIN (WINDOWS 11 / 10)",
         f"INSTALLER {RELEASE_VERSION} -- REVISION NOTES HISTORY & SHA-256 HASHES",
         "================================================================================",
-        "Release Date      : 2026-12-29",
-        f"Current Version   : {RELEASE_VERSION} (Package v{PACKAGE_VERSION} -- 41 Tools)",
+        "Release Date      : 2026-12-30",
+        f"Current Version   : {RELEASE_VERSION} (Package v{PACKAGE_VERSION} -- 54 Tools)",
         f"Installer File    : {SINGLE_FILE_FILENAME}",
         "Privilege Model   : Standard User (Medium Integrity / Zero UAC Elevation Required)",
         "Target Platform   : Windows 11 / 10 (64-bit) + Space Engineers 1 (.NET 4.8)",
@@ -266,13 +266,53 @@ def format_revision_notes_and_hashes(
         "================================================================================",
         "",
         "--------------------------------------------------------------------------------",
-        "VERSION 1.1 (2026-12-29) -- Zero-Pulsar Bootstrapper & Live In-Game Engine Fixes",
+        "VERSION 1.2 (2026-12-30) -- Manual Character Building, Welding & Cockpit Hotbars",
         "--------------------------------------------------------------------------------",
         "File Names & SHA-256 Hashes:",
         f"  * {SINGLE_FILE_FILENAME} ({cmd_size_bytes:,} bytes)",
         f"      SHA-256          : {cmd_sha256}",
         f"      Embedded Payload : {payload_sha256}",
         f"  * {REVISION_NOTES_FILENAME}",
+        "  * Standalone .zip    : Not generated (single-file .cmd embeds & verifies ZIP)",
+        "",
+        "What's New & Fixed in V1.2 (54/54 MCP Tools Verified Offline & Live In-Game):",
+        "  1. 60 Hz Manual Character Piloting, Hand Tools & Survival Inventory:",
+        "     - Multi-tick 60 Hz IMultiTickJob execution on the simulation thread for",
+        "       smooth character flight/walk approach, exact head/crosshair pitch aiming,",
+        "       unwelded frame placement, and live welder/grinder progression.",
+        "     - Added se_get_character_state, se_character_control, se_character_equip,",
+        "       and se_manage_character_inventory (including nearby 250m Survival cargo",
+        "       container component withdrawal and explicit jetpack arrival state).",
+        "  2. Survival Block-by-Block Construction, Hand-Welding & Closed-Loop Verification:",
+        "     - Added se_character_place_block, se_character_weld_blocks (including live",
+        "       Survival Projector block materialization & welding),",
+        "       se_character_grind_blocks, se_verify_build_progress, and",
+        "       se_character_build_blueprint (connected BFS build planner + automatic",
+        "       self-healing repair passes).",
+        "     - Added pure-Survival ground-flush Landing Gear seed placement & magnetic",
+        "       auto-lock on 100% weld completion (stabilize_during_build=False),",
+        "       nearby-250m cargo refill during welding, and strict auto_stock_components",
+        "       enforcement.",
+        "  3. Survival Cockpit Boarding, Seated G-Menu Hotbars, Pilot Actions & World Save:",
+        "     - Added se_character_enter_cockpit (action='enter'|'exit'|'inspect'),",
+        "       se_character_configure_cockpit (enforcing seated pilot presence while",
+        "       configuring Block Groups, flight flags, K-menu terminal properties,",
+        "       multi-panel LCDs, and G-menu hotbar slots 1..9 with live slot readback),",
+        "       se_character_pilot_action (hotbar slot 1..9 triggers, ship switches, and",
+        "       60 Hz flight inputs), and se_save_world.",
+        "     - Fixed live Block Group hotbar registration via",
+        "       MyCubeGrid.OnModifyGroupSuccess + MyToolbarItem.Update so group hotbar",
+        "       icons render active immediately, preserved se_begin_staging locks across",
+        "       se_undo / se_redo, and normalized live-grid center_of_mass_blocks.",
+        "",
+        "--------------------------------------------------------------------------------",
+        "VERSION 1.1 (2026-12-29) -- Zero-Pulsar Bootstrapper & Live In-Game Engine Fixes",
+        "--------------------------------------------------------------------------------",
+        "File Names & SHA-256 Hashes (Historical V1.1):",
+        "  * Space-Engineers-1-MCP-InstallerV1.1.cmd (176,412 bytes)",
+        "      SHA-256          : 05f8e8adb7436daa8462647d0a4b95014fc326fd2a53f560ce7a4a8088069360",
+        "      Embedded Payload : 3452ca9813d18eadc9ea8e44f0dc9b70301e4e0a29f7991efc61c19f1d2b23ef",
+        "  * Space-Engineers-1-MCP-InstallerV1.1-Revision-Notes--And-SHA256-Hashes.txt",
         "  * Standalone .zip    : Not generated (single-file .cmd embeds & verifies ZIP)",
         "",
         "What's New & Fixed in V1.1 (41/41 MCP Tools Verified Offline & Live In-Game):",

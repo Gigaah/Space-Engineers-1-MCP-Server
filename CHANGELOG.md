@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.2.0 (2026-12-30)
+- **60 Hz Manual Character Control, Hand Tools & Survival Inventory (`CharacterController.cs`, `RpcServer.cs`)**:
+  - Added multi-tick 60 Hz `IMultiTickJob` simulation-thread execution in `CommandDispatcher` so character flight, approach, head/crosshair aiming, unwelded frame placement, and live welder/grinder progression run smoothly across real game frames without blocking rendering or physics.
+  - Added `se_get_character_state`, `se_character_control`, `se_character_equip`, and `se_manage_character_inventory` (including 250m nearby Survival cargo container component withdrawal and honoring `jetpack=False` upon arrival).
+- **Manual Block-by-Block Construction, Hand-Welding, Grinding & Closed-Loop Verification (`manual_builder.py`, `CharacterController.cs`, `server.py`)**:
+  - Added `se_character_place_block`, `se_character_weld_blocks` (including live Survival **Projector** block materialization & welding), and `se_character_grind_blocks`.
+  - Added `plan_connected_build_order` (priority BFS guaranteeing face-adjacent structural connectivity while placing core/internal functional blocks ahead of enclosing exterior armor and thrusters) and `se_verify_build_progress` (exact per-block placement, orientation, 100% integrity, and missing-component audit against blueprints or block manifests).
+  - Added `se_character_build_blueprint` with closed-loop post-batch verification and automatic self-healing repair passes.
+  - Added pure-Survival ground-flush Landing Gear seed placement & magnetic auto-lock on 100% weld completion (`stabilize_during_build=False`), nearby-250m Survival cargo refill during welding, and strict `auto_stock_components=False` enforcement.
+- **Survival Cockpit Boarding, Seated `G`-Menu Hotbar Setup, Pilot Controls & World Save (`CockpitPilotController.cs`, `SubgridAndTurnkey.cs`)**:
+  - Added `se_character_enter_cockpit` (`action='enter'|'exit'|'inspect'`), `se_character_configure_cockpit` (enforcing seated pilot presence while configuring groups, flight flags, `K`-menu terminal blocks, LCDs, and `G`-menu hotbar slots `1..9` with live slot readback), `se_character_pilot_action` (hotbar slot `1..9` activation, ship switches, and 60 Hz flight inputs), and `se_save_world` (bringing total MCP tool count to **54 tools**).
+  - Fixed live Block Group hotbar registration in `SubgridAndTurnkey.cs` via `MyCubeGrid.OnModifyGroupSuccess` + `MyToolbarItem.Update` so group hotbar icons render active immediately, preserved `se_begin_staging` locks across `se_undo` / `se_redo` in `GridBuilder.cs`, and normalized live-grid `center_of_mass_blocks` in `analyzer.py`.
+
 ## v1.1.0 (2026-12-29)
 - **Zero-Pulsar `.NET 4.8` Native Plugin Bootstrapper (`SpaceEngineersMcpLauncher.exe`)**:
   - Restores 1-click zero-Pulsar plugin launching (`launch_se_with_mcp.bat`) on Space Engineers `v1.211+`, where `VRage.Plugins.MyPlugins.RegisterFromArgs(isDedicated: false)` ignores non-whitelisted `-plugin` CLI paths.

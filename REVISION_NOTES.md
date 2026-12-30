@@ -1,5 +1,32 @@
 # Space Engineers 1 MCP Server — Revision Notes
 
+## Release `V1.2` (`v1.2.0` — 2026-12-30)
+
+### Summary
+Live-verified full-stack release (**`54/54` MCP tools** verified offline and live inside Space Engineers 1 `v1.211.019` on Windows 11), introducing **60 Hz Manual Character Piloting, Block-by-Block Unwelded Frame Construction & Hand-Welding, Closed-Loop Build Verification, Survival Seated Cockpit Boarding & `G`-Menu Hotbar Configuration (`CharacterController.cs`, `CockpitPilotController.cs`, `manual_builder.py`)**, and live Survival & Hotbar engine fixes packaged into the self-extracting SHA-256 verified Windows 11 / 10 installer (`dist/Space-Engineers-1-MCP-InstallerV1.2.cmd`).
+
+### What's New & Fixed in `V1.2`
+1. **60 Hz Manual Character Control, Hand Tools & Survival Inventory (`CharacterController.cs`, `RpcServer.cs`)**:
+   - Added multi-tick 60 Hz `IMultiTickJob` simulation-thread execution in `CommandDispatcher` so character flight, walk/approach, head/crosshair pitch aiming (`AimCharacterHeadAt`), unwelded frame placement, and live welder/grinder progression execute smoothly across real game frames without blocking rendering or physics.
+   - Added `se_get_character_state`, `se_character_control`, `se_character_equip`, and `se_manage_character_inventory` (supporting backpack inspection, nearby 250m Survival cargo container component withdrawal, tool/component/gas-bottle stocking, and component cleanup).
+2. **Survival-Authentic Block-by-Block Construction, Hand-Welding, Grinding & Closed-Loop Verification (`manual_builder.py`, `CharacterController.cs`, `server.py`)**:
+   - Added `se_character_place_block`, `se_character_weld_blocks` (supporting both placed grid frames and live Survival **Projector** block materialization & welding), and `se_character_grind_blocks` with component recovery.
+   - Added `plan_connected_build_order` (priority BFS guaranteeing face-adjacent structural connectivity while placing keel & internal functional blocks ahead of enclosing exterior armor and thrusters) and `se_verify_build_progress` (exact per-block placement, orientation, 100% weld integrity, and missing-component audit against workspace blueprints, `.sbc` files, or explicit block manifests).
+   - Added `se_character_build_blueprint` with closed-loop post-batch verification and automatic self-healing repair passes (grinding mismatched blocks, finishing partial welds, re-placing missed blocks, and attaching mechanical subgrids).
+   - **Pure-Survival Ground-Flush Landing Gear Seeding & Magnetic Auto-Lock**: When building a new dynamic craft with `is_static=False` and `stabilize_during_build=False`, block 0 spawns flush (`3 cm`) above terrain or static landing pads and auto-engages `LandingGear` magnetic lock (`lg.AutoLock = true; lg.Lock()`) upon reaching 100% weld integrity — anchoring dynamic ships under planetary gravity with zero `IsStatic=True` admin freeze.
+   - **Survival Cargo Refill & Strict Component Accounting**: Fixed `PullComponentsFromNearbyCargo` to search all friendly grids within `250m` (not just the ship under construction) when refilling during welding, and tightened `StepWeldOnBlock` so `auto_stock_components=False` strictly enforces real inventory component consumption even during Creative-mode Survival testing.
+3. **Manual Cockpit Boarding, Seated `G`-Menu Hotbar Configuration, Pilot Actions & World Save (`CockpitPilotController.cs`, `SubgridAndTurnkey.cs`)**:
+   - Added `se_character_enter_cockpit` (`action='enter'|'exit'|'inspect'`) with `BoardCockpitJob : IMultiTickJob` to walk/fly within interactive reach (`<= 3.5m`) of a functional Cockpit, stow active tools, attach pilot (`IMyCockpit.AttachPilot`), switch to first-person cockpit view, and read back flight flags, altitude, landing gear locks, LCDs, and all 90 toolbar slots.
+   - Added `se_character_configure_cockpit` enforcing Survival seated presence inside the Cockpit while configuring Block Groups, Cockpit flight flags (`MainCockpit`, `ControlThrusters`, `ControlGyros`, `DampenersOverride`, `HorizonIndicator`), connected `K`-menu terminal blocks, multi-panel LCDs, and `G`-menu hotbar slots `1..9` with full live slot readback.
+   - Added `se_character_pilot_action` to press Cockpit hotbar slots `1..9` (`trigger_slot` / `trigger_slots`), toggle dampeners (`Z`), landing gears (`P`), lights (`L`), thrusters, handbrake, or power (`Y`), and apply 60 Hz flight inputs, plus `se_save_world` (`MyAPIGateway.Session.Save`).
+   - **Live Block Group Hotbar Activation Fix (`SubgridAndTurnkey.cs`)**: Switched live Block Group creation to `MyCubeGrid.OnModifyGroupSuccess(name, entityIds)` and `MyGridTerminalSystem.BlockGroups` lookup + `MyToolbarItem.Update` so group hotbar icons render bright and active (`Enabled = true`) immediately on the first frame without greyed-out group slots.
+4. **Additional Engine & Analyzer Hardening (`GridBuilder.cs`, `analyzer.py`)**:
+   - Updated `GridBuilder.ReplaceGridWithSnapshot` so `se_undo` / `se_redo` preserves active `se_begin_staging` freeze locks across entity replacement.
+   - Normalized `se_analyze_grid` `center_of_mass_meters` and `center_of_mass_blocks` relative to `primary_grid.position` so live in-game grids report grid-local CoM coordinates matching offline blueprints.
+   - Fixed `CharacterFlightJob` to honor explicit `jetpack=False` upon arrival when combined with `move_mode='fly'`.
+
+---
+
 ## Release `V1.1` (`v1.1.0` — 2026-12-29)
 
 ### Summary
@@ -38,4 +65,4 @@ Initial full-stack release of the **Space Engineers 1 MCP Server & `.NET Framewo
 4. **Turnkey Subgrids, Cockpit Readiness, Co-Design & Engineering Diagnostics**:
    - `se_attach_subgrid`, `se_configure_terminal`, `se_configure_cockpit_toolbar`, `se_configure_lcd`, `se_upload_pb_script`, `se_get_player_target`, `se_find_markers`, `se_scan_terrain`, multi-planet `se_analyze_grid` (6-axis TWR, flame damage audit, power/H2 endurance, conveyor islands, 3D flood-fill airtightness & leak finder), `se_render_blueprint_preview`, and non-intrusive `se_capture_viewport`.
 5. **6-Stage Guided SmartInstaller**:
-   - Checks OS, Space Engineers 1 Steam libraries & DLCs, `.NET 4.8` + `csc.exe`, VC++ Runtime, Python 3.10+, and optional Pulsar loader; supports Upgrade/Repair or Clean Reinstall; compiles binary-matched C# assemblies; safely merges Antigravity/Claude/Cursor MCP configs; and executes a live 41-tool stdio handshake scorecard.
+   - Checks OS, Space Engineers 1 Steam libraries & DLCs, `.NET 4.8` + `csc.exe`, VC++ Runtime, Python 3.10+, and optional Pulsar loader; supports Upgrade/Repair or Clean Reinstall; compiles binary-matched C# assemblies; safely merges Antigravity/Claude/Cursor MCP configs; and executes a live stdio handshake scorecard.

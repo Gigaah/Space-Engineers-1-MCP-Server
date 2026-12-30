@@ -14,7 +14,7 @@
     - Compiles SpaceEngineersMcpBridge.dll directly against the local Space Engineers Bin64 DLLs.
     - Safely merges Antigravity, Claude Desktop, and Cursor MCP JSON configs (UTF-8 without BOM)
       with timestamped backups while preserving all coexisting MCP servers.
-    - Runs a live end-to-end MCP stdio handshake self-test (41 tools) & readiness scorecard.
+    - Runs a live end-to-end MCP stdio handshake self-test (54 tools) & readiness scorecard.
 #>
 [CmdletBinding()]
 param(
@@ -413,7 +413,7 @@ function Install-PythonAuto {
 function Install-PulsarAuto {
     Write-Info "Fetching latest SpaceGT/Pulsar release from GitHub..."
     try {
-        $headers = @{ "User-Agent" = "SpaceEngineersMCP-Installer/1.1" }
+        $headers = @{ "User-Agent" = "SpaceEngineersMCP-Installer/1.2" }
         $rel = Invoke-RestMethod -Uri $PulsarReleasesApi -Headers $headers -TimeoutSec 15
         $asset = $rel.assets | Where-Object { $_.name -match "\.zip$|\.exe$" -and $_.name -notmatch "Linux" } | Select-Object -First 1
         if ($asset) {
@@ -463,12 +463,12 @@ function New-WindowsShortcut {
 # ===========================================================================
 
 if (-not $Unattended) { Clear-Host }
-Write-Banner "Space Engineers 1 MCP Server & In-Game Bridge - Installer V1.1"
+Write-Banner "Space Engineers 1 MCP Server & In-Game Bridge - Installer V1.2"
 
 Write-Host ""
 Write-Host "  Welcome! This installer sets up everything needed for your AI assistant" -ForegroundColor White
-Write-Host "  to design, analyze, and build stations, land rovers, and spacecraft live" -ForegroundColor White
-Write-Host "  inside Space Engineers 1 (Creative & Survival Projector workflows)." -ForegroundColor White
+Write-Host "  to design, analyze, manually pilot your character to build & weld block-by-block," -ForegroundColor White
+Write-Host "  and construct bases, rovers, and spacecraft live inside Space Engineers 1." -ForegroundColor White
 Write-Host ""
 Write-Host "  Dependency Checks:" -ForegroundColor Yellow
 Write-Host "    * Windows 11 / 10 (64-bit)" -ForegroundColor Gray
@@ -484,7 +484,7 @@ Write-Host "    [2/6] Detect Space Engineers 1, Installed DLCs & .NET Framework 
 Write-Host "    [3/6] Check & auto-acquire missing prerequisites (VC++ / Python / Pulsar)" -ForegroundColor Gray
 Write-Host "    [4/6] Handle existing MCP installation & setup preferences" -ForegroundColor Gray
 Write-Host "    [5/6] Install .venv, verify versions, compile C# plugin & merge AI configs" -ForegroundColor Gray
-Write-Host "    [6/6] Run live 41-tool MCP stdio self-test & readiness scorecard" -ForegroundColor Gray
+Write-Host "    [6/6] Run live 54-tool MCP stdio self-test & readiness scorecard" -ForegroundColor Gray
 Write-Host ""
 
 if (-not (Ask-YesNo -Prompt "Ready to begin installation?" -DefaultYes $true)) {
@@ -888,7 +888,7 @@ if ($seInfo.Found -and $seInfo.RootDir) {
     $verifyArgs += @("--se-install-dir", $seInfo.RootDir)
 }
 
-Write-Info "Running live MCP stdio handshake (41 tools) & system verification..."
+Write-Info "Running live MCP stdio handshake (54 tools) & system verification..."
 & $VenvPython @verifyArgs
 $VerifyExit = $LASTEXITCODE
 

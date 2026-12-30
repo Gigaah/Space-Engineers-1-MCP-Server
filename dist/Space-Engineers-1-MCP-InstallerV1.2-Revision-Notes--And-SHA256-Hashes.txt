@@ -1,10 +1,10 @@
 ================================================================================
 SPACE ENGINEERS 1 MCP SERVER & IN-GAME BRIDGE PLUGIN (WINDOWS 11 / 10)
-INSTALLER V1.1 -- REVISION NOTES HISTORY & SHA-256 HASHES
+INSTALLER V1.2 -- REVISION NOTES HISTORY & SHA-256 HASHES
 ================================================================================
-Release Date      : 2026-12-29
-Current Version   : V1.1 (Package v1.1.0 -- 41 Tools)
-Installer File    : Space-Engineers-1-MCP-InstallerV1.1.cmd
+Release Date      : 2026-12-30
+Current Version   : V1.2 (Package v1.2.0 -- 54 Tools)
+Installer File    : Space-Engineers-1-MCP-InstallerV1.2.cmd
 Privilege Model   : Standard User (Medium Integrity / Zero UAC Elevation Required)
 Target Platform   : Windows 11 / 10 (64-bit) + Space Engineers 1 (.NET 4.8)
 Coexistence       : Installs to %LOCALAPPDATA%\Space-Engineers-MCP as
@@ -12,24 +12,64 @@ Coexistence       : Installs to %LOCALAPPDATA%\Space-Engineers-MCP as
                     Do-more Designer BRX, C-more EA7, and C-more EA9 MCP servers
 ================================================================================
 
-CURRENT RELEASE (V1.1) SHA-256 CHECKSUMS
+CURRENT RELEASE (V1.2) SHA-256 CHECKSUMS
 ----------------------------------------
-05f8e8adb7436daa8462647d0a4b95014fc326fd2a53f560ce7a4a8088069360  Space-Engineers-1-MCP-InstallerV1.1.cmd
-  File Size                  : 176,412 bytes
-  Embedded Payload SHA-256   : 3452ca9813d18eadc9ea8e44f0dc9b70301e4e0a29f7991efc61c19f1d2b23ef
-  Embedded Payload Size      : 127,094 bytes (39 bundled files)
+8cb58f39a53133a03d7f20d26f5f919e6d2cc1393dbb54e64726fac8f034f797  Space-Engineers-1-MCP-InstallerV1.2.cmd
+  File Size                  : 240,520 bytes
+  Embedded Payload SHA-256   : 157ef1d9039d8af0d0f1aeb216d97d63676bf2f69fa9748d1a8d5cc39ad5dd54
+  Embedded Payload Size      : 173,943 bytes (42 bundled files)
 
 Windows PowerShell Verification Command:
-  Get-FileHash .\Space-Engineers-1-MCP-InstallerV1.1.cmd -Algorithm SHA256
+  Get-FileHash .\Space-Engineers-1-MCP-InstallerV1.2.cmd -Algorithm SHA256
 
 ================================================================================
-COMPLETE REVISION HISTORY (V1.0 -- V1.1)
+COMPLETE REVISION HISTORY (V1.0 -- V1.2)
 ================================================================================
+
+--------------------------------------------------------------------------------
+VERSION 1.2 (2026-12-30) -- Manual Character Building, Welding & Cockpit Hotbars
+--------------------------------------------------------------------------------
+File Names & SHA-256 Hashes:
+  * Space-Engineers-1-MCP-InstallerV1.2.cmd (240,520 bytes)
+      SHA-256          : 8cb58f39a53133a03d7f20d26f5f919e6d2cc1393dbb54e64726fac8f034f797
+      Embedded Payload : 157ef1d9039d8af0d0f1aeb216d97d63676bf2f69fa9748d1a8d5cc39ad5dd54
+  * Space-Engineers-1-MCP-InstallerV1.2-Revision-Notes--And-SHA256-Hashes.txt
+  * Standalone .zip    : Not generated (single-file .cmd embeds & verifies ZIP)
+
+What's New & Fixed in V1.2 (54/54 MCP Tools Verified Offline & Live In-Game):
+  1. 60 Hz Manual Character Piloting, Hand Tools & Survival Inventory:
+     - Multi-tick 60 Hz IMultiTickJob execution on the simulation thread for
+       smooth character flight/walk approach, exact head/crosshair pitch aiming,
+       unwelded frame placement, and live welder/grinder progression.
+     - Added se_get_character_state, se_character_control, se_character_equip,
+       and se_manage_character_inventory (including nearby 250m Survival cargo
+       container component withdrawal and explicit jetpack arrival state).
+  2. Survival Block-by-Block Construction, Hand-Welding & Closed-Loop Verification:
+     - Added se_character_place_block, se_character_weld_blocks (including live
+       Survival Projector block materialization & welding),
+       se_character_grind_blocks, se_verify_build_progress, and
+       se_character_build_blueprint (connected BFS build planner + automatic
+       self-healing repair passes).
+     - Added pure-Survival ground-flush Landing Gear seed placement & magnetic
+       auto-lock on 100% weld completion (stabilize_during_build=False),
+       nearby-250m cargo refill during welding, and strict auto_stock_components
+       enforcement.
+  3. Survival Cockpit Boarding, Seated G-Menu Hotbars, Pilot Actions & World Save:
+     - Added se_character_enter_cockpit (action='enter'|'exit'|'inspect'),
+       se_character_configure_cockpit (enforcing seated pilot presence while
+       configuring Block Groups, flight flags, K-menu terminal properties,
+       multi-panel LCDs, and G-menu hotbar slots 1..9 with live slot readback),
+       se_character_pilot_action (hotbar slot 1..9 triggers, ship switches, and
+       60 Hz flight inputs), and se_save_world.
+     - Fixed live Block Group hotbar registration via
+       MyCubeGrid.OnModifyGroupSuccess + MyToolbarItem.Update so group hotbar
+       icons render active immediately, preserved se_begin_staging locks across
+       se_undo / se_redo, and normalized live-grid center_of_mass_blocks.
 
 --------------------------------------------------------------------------------
 VERSION 1.1 (2026-12-29) -- Zero-Pulsar Bootstrapper & Live In-Game Engine Fixes
 --------------------------------------------------------------------------------
-File Names & SHA-256 Hashes:
+File Names & SHA-256 Hashes (Historical V1.1):
   * Space-Engineers-1-MCP-InstallerV1.1.cmd (176,412 bytes)
       SHA-256          : 05f8e8adb7436daa8462647d0a4b95014fc326fd2a53f560ce7a4a8088069360
       Embedded Payload : 3452ca9813d18eadc9ea8e44f0dc9b70301e4e0a29f7991efc61c19f1d2b23ef

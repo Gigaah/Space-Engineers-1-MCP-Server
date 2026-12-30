@@ -25,7 +25,7 @@ from mcp.client.stdio import stdio_client
 from .catalog import SpaceEngineersCatalog
 from .config import PROJECT_ROOT, load_or_create_config
 
-EXPECTED_TOOL_COUNT = 41
+EXPECTED_TOOL_COUNT = 54
 STEAM_SE_STORE_URL = "https://store.steampowered.com/app/244850/Space_Engineers/"
 
 

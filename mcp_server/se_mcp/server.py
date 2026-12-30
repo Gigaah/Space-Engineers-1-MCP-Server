@@ -32,6 +32,8 @@ from .builders import (
 )
 from .catalog import SpaceEngineersCatalog
 from .config import PROJECT_ROOT, load_or_create_config
+from .manual_builder import plan_connected_build_order, verify_grid_against_blueprint
+from .orientation import occupied_cells
 from .renderer import render_deck_slice_png, render_multiview_png
 
 mcp = _MCPServerClass("space-engineers")
@@ -1060,6 +1062,694 @@ def se_eval_csharp(code: str) -> Dict[str, Any]:
     if not CFG.allow_unsafe_eval:
         raise PermissionError("se_eval_csharp is disabled by default. Set allow_unsafe_eval=true in config.json to enable.")
     return BRIDGE.call("eval_csharp", {"code": code})
+
+
+# ============================================================================
+# 8. MANUAL CHARACTER CONTROL, BLOCK-BY-BLOCK BUILDING, WELDING & VERIFICATION
+# ============================================================================
+
+
+def _build_temp_doc_from_blocks_list(
+    blocks: List[Dict[str, Any]],
+    grid_size: str = "Small",
+    is_static: bool = False,
+    allow_unowned_dlc: bool = False,
+    name: str = "ManualBuildPlan",
+) -> BlueprintDocument:
+    CATALOG.ensure_loaded()
+    g = CubeGridModel(display_name=name, grid_size=grid_size, is_static=is_static)
+    for item in blocks:
+        sub = item.get("subtype") or item.get("subtype_name") or item.get("key", "")
+        g.place_block(
+            CATALOG,
+            sub,
+            _parse_vec3i(item["min"]),
+            forward=item.get("forward", "Forward"),
+            up=item.get("up", "Up"),
+            color_hsv=_parse_hsv(item.get("color_hsv")),
+            skin_subtype=item.get("skin_subtype", ""),
+            custom_name=item.get("custom_name"),
+            custom_data=item.get("custom_data"),
+            overwrite=True,
+            enforce_owned_dlc=not allow_unowned_dlc,
+        )
+    return BlueprintDocument(name=name, grids=[g])
+
+
+@mcp.tool()
+def se_get_character_state() -> Dict[str, Any]:
+    """Get live in-game astronaut character telemetry: position, head aim vector, velocity, jetpack/dampeners/lights/helmet state, health/energy/O2/H2, equipped tool or active CubeBuilder block, and backpack inventory."""
+    return BRIDGE.call("get_character_state")
+
+
+@mcp.tool()
+def se_character_control(
+    position: Optional[List[float]] = None,
+    relative_offset: Optional[List[float]] = None,
+    look_at: Optional[List[float]] = None,
+    live_grid: Optional[str] = None,
+    target_cell: Optional[List[int]] = None,
+    move_to_cell_standoff: bool = False,
+    standoff_distance: float = 2.0,
+    move_mode: str = "fly",
+    speed_mps: float = 9.0,
+    jetpack: Optional[bool] = None,
+    dampeners: Optional[bool] = None,
+    lights: Optional[bool] = None,
+    helmet: Optional[bool] = None,
+    crouch: Optional[bool] = None,
+    exit_cockpit: bool = True,
+    exit_spectator: bool = True,
+) -> Dict[str, Any]:
+    """Control the player's in-game astronaut character: toggle jetpack/dampeners/lights/helmet/crouch, exit cockpit/spectator, fly/walk/teleport to world coordinates or relative_offset [right, up, forward], or fly to an unobstructed standoff pose facing target_cell [x,y,z] on live_grid."""
+    params: Dict[str, Any] = {
+        "move_mode": move_mode,
+        "speed_mps": speed_mps,
+        "standoff_distance": standoff_distance,
+        "move_to_cell_standoff": move_to_cell_standoff,
+        "exit_cockpit": exit_cockpit,
+        "exit_spectator": exit_spectator,
+        "rpc_timeout_sec": 60,
+    }
+    if position is not None:
+        params["position"] = position
+    if relative_offset is not None:
+        params["relative_offset"] = relative_offset
+    if look_at is not None:
+        params["look_at"] = look_at
+    if live_grid:
+        params.update(_grid_rpc_selector(live_grid))
+    if target_cell is not None:
+        params["target_cell"] = _parse_vec3i(target_cell)
+    if jetpack is not None:
+        params["jetpack"] = jetpack
+    if dampeners is not None:
+        params["dampeners"] = dampeners
+    if lights is not None:
+        params["lights"] = lights
+    if helmet is not None:
+        params["helmet"] = helmet
+    if crouch is not None:
+        params["crouch"] = crouch
+    return BRIDGE.call("character_control", params, timeout=65.0)
+
+
+@mcp.tool()
+def se_character_equip(
+    tool: Optional[str] = None,
+    block_subtype: Optional[str] = None,
+    ensure_in_inventory: bool = True,
+    exit_cockpit: bool = True,
+    exit_spectator: bool = True,
+) -> Dict[str, Any]:
+    """Equip a hand tool on the in-game character ('welder', 'grinder', 'drill', 'hands', or specific subtype like 'Welder4Item') and/or activate a block in the character's CubeBuilder placement planner."""
+    params: Dict[str, Any] = {
+        "ensure_in_inventory": ensure_in_inventory,
+        "exit_cockpit": exit_cockpit,
+        "exit_spectator": exit_spectator,
+    }
+    if tool is not None:
+        params["tool"] = tool
+    if block_subtype:
+        CATALOG.ensure_loaded()
+        spec = CATALOG.get_block(block_subtype)
+        if spec is not None:
+            params["block_type_id"] = spec.type_id
+            params["block_subtype"] = spec.subtype_name
+        else:
+            params["block_subtype"] = block_subtype
+    return BRIDGE.call("character_equip", params)
+
+
+@mcp.tool()
+def se_manage_character_inventory(
+    action: str = "inspect",
+    items: Optional[Dict[str, int]] = None,
+    source_grid: Optional[str] = None,
+    allow_spawn: bool = True,
+) -> Dict[str, Any]:
+    """Manage the character's backpack inventory:
+    - action='inspect': list items, mass (kg), and volume (L).
+    - action='withdraw_from_cargo': pull components (e.g. {'SteelPlate': 50, 'Motor': 10}) from nearby/source_grid cargo containers.
+    - action='stock_items': stock components, hand tools ('Welder4Item'), or gas bottles ('HydrogenBottle', 'OxygenBottle') into inventory.
+    - action='clear_components': clear leftover components from backpack."""
+    params: Dict[str, Any] = {"action": action, "allow_spawn": allow_spawn}
+    if items is not None:
+        params["items"] = items
+    if source_grid:
+        params.update(_grid_rpc_selector(source_grid))
+    return BRIDGE.call("manage_character_inventory", params)
+
+
+@mcp.tool()
+def se_character_place_block(
+    subtype: str,
+    min_pos: List[int] = [0, 0, 0],
+    forward: str = "Forward",
+    up: str = "Up",
+    live_grid: Optional[str] = None,
+    create_new_grid: bool = False,
+    display_name: str = "Manual_Construct",
+    is_static: bool = False,
+    position: Optional[List[float]] = None,
+    color_hsv: Optional[List[float]] = None,
+    skin_subtype: str = "",
+    custom_name: str = "",
+    as_unwelded_frame: bool = True,
+    weld_to_full: bool = True,
+    weld_ticks: int = 15,
+    move_mode: str = "fly",
+    fly_speed_mps: float = 10.0,
+    require_adjacent: bool = True,
+    overwrite: bool = False,
+    auto_stock_components: bool = True,
+    pull_from_cargo: bool = True,
+    stabilize_during_build: bool = True,
+    release_stabilization_when_done: bool = False,
+    allow_unowned_dlc: bool = False,
+) -> Dict[str, Any]:
+    """Have the in-game character fly to a clear standoff pose, aim at min_pos, manually place a single block (as an unwelded wireframe skeleton or full block), optionally switch to their welder and weld it to 100% integrity with sparks, and verify live placement.
+    Set create_new_grid=True (and omit live_grid) to start a brand-new ship or station grid in front of the character."""
+    CATALOG.ensure_loaded()
+    spec = CATALOG.get_block(subtype)
+    if spec is None:
+        raise ValueError(f"Unknown block '{subtype}'. Use se_search_blocks first.")
+    if not allow_unowned_dlc and not CATALOG.is_dlc_installed(spec.dlc):
+        raise ValueError(f"Block '{spec.key}' requires uninstalled DLC '{spec.dlc}'.")
+    if not create_new_grid and not live_grid:
+        raise ValueError("Provide live_grid to place onto an existing grid, or set create_new_grid=True to start a new ship/station.")
+
+    block_payload = {
+        "type_id": spec.type_id,
+        "subtype_name": spec.subtype_name,
+        "min": list(_parse_vec3i(min_pos)),
+        "forward": forward,
+        "up": up,
+        "color_hsv": list(_parse_hsv(color_hsv)),
+        "skin_subtype": skin_subtype,
+        "custom_name": custom_name,
+    }
+    params: Dict[str, Any] = {
+        "blocks": [block_payload],
+        "create_new_grid": create_new_grid,
+        "display_name": display_name,
+        "is_static": is_static,
+        "as_unwelded_frame": as_unwelded_frame,
+        "weld_to_full": weld_to_full,
+        "weld_ticks_per_block": weld_ticks,
+        "move_mode": move_mode,
+        "fly_speed_mps": fly_speed_mps,
+        "require_adjacent": require_adjacent,
+        "overwrite": overwrite,
+        "auto_stock_components": auto_stock_components,
+        "pull_from_cargo": pull_from_cargo,
+        "stabilize_during_build": stabilize_during_build,
+        "release_stabilization_when_done": release_stabilization_when_done,
+        "rpc_timeout_sec": 90,
+    }
+    if live_grid:
+        params.update(_grid_rpc_selector(live_grid))
+    if position is not None:
+        params["position"] = position
+    return BRIDGE.call("character_build_sequence", params, timeout=95.0)
+
+
+@mcp.tool()
+def se_character_weld_blocks(
+    live_grid: str,
+    positions: Optional[List[List[int]]] = None,
+    projector_name: Optional[str] = None,
+    projector_pos: Optional[List[int]] = None,
+    max_blocks: int = 30,
+    move_mode: str = "fly",
+    fly_speed_mps: float = 10.0,
+    ticks_per_block: int = 12,
+    pull_from_cargo: bool = True,
+    auto_stock_components: bool = True,
+) -> Dict[str, Any]:
+    """Have the character equip their hand welder, fly to each target [x,y,z] block (or all incomplete blocks on live_grid, or buildable projected blocks from an active Projector!), transfer components into the stockpile, weld to 100% integrity, and verify."""
+    params = _grid_rpc_selector(live_grid)
+    if positions is not None:
+        params["positions"] = [list(_parse_vec3i(p)) for p in positions]
+    if projector_name:
+        params["projector_name"] = projector_name
+    if projector_pos is not None:
+        params["projector_pos"] = list(_parse_vec3i(projector_pos))
+    params["max_blocks"] = max_blocks
+    params["move_mode"] = move_mode
+    params["fly_speed_mps"] = fly_speed_mps
+    params["ticks_per_block"] = ticks_per_block
+    params["pull_from_cargo"] = pull_from_cargo
+    params["auto_stock_components"] = auto_stock_components
+    params["rpc_timeout_sec"] = 180
+    return BRIDGE.call("character_weld_blocks", params, timeout=185.0)
+
+
+@mcp.tool()
+def se_character_grind_blocks(
+    live_grid: str,
+    positions: List[List[int]],
+    move_mode: str = "fly",
+    fly_speed_mps: float = 10.0,
+    ticks_per_block: int = 12,
+) -> Dict[str, Any]:
+    """Have the character equip their angle grinder, fly to each [x,y,z] coordinate on live_grid, grind the blocks down to 0% recovering components into inventory, and remove them."""
+    params = _grid_rpc_selector(live_grid)
+    params["positions"] = [list(_parse_vec3i(p)) for p in positions]
+    params["move_mode"] = move_mode
+    params["fly_speed_mps"] = fly_speed_mps
+    params["ticks_per_block"] = ticks_per_block
+    params["rpc_timeout_sec"] = 180
+    return BRIDGE.call("character_grind_blocks", params, timeout=185.0)
+
+
+@mcp.tool()
+def se_verify_build_progress(
+    live_grid: str,
+    blueprint_name: Optional[str] = None,
+    sbc_path: Optional[str] = None,
+    expected_blocks: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """Verify construction & weld progress of a live in-game grid.
+    - When blueprint_name, sbc_path, or expected_blocks is provided: verifies every single target block's presence, exact [x,y,z] cell, orientation, and 100% weld integrity, reporting missing blocks (and which ones are structurally buildable right now), half-welded blocks + missing components, and mismatched blocks.
+    - When called with only live_grid: inspects every block currently on live_grid and verifies whether 100% of placed blocks are at full weld integrity with zero missing components."""
+    CATALOG.ensure_loaded()
+    live_state = BRIDGE.call("inspect_grid_build_state", _grid_rpc_selector(live_grid))
+
+    if blueprint_name or sbc_path or expected_blocks:
+        if expected_blocks is not None:
+            doc = _build_temp_doc_from_blocks_list(
+                expected_blocks,
+                grid_size=live_state.get("grid_size", "Small"),
+                is_static=bool(live_state.get("is_static", False)),
+            )
+        else:
+            doc = _resolve_blueprint_doc(blueprint_name=blueprint_name, sbc_path=sbc_path)
+        return verify_grid_against_blueprint(doc, live_state, CATALOG)
+
+    return {
+        "grid_id": live_state["grid_id"],
+        "grid_name": live_state["display_name"],
+        "grid_size": live_state["grid_size"],
+        "verified_complete": bool(live_state["all_blocks_welded"]),
+        "total_blocks": live_state["total_blocks"],
+        "fully_welded_count": live_state["full_integrity_blocks"],
+        "incomplete_weld_count": live_state["incomplete_blocks"],
+        "overall_integrity_percent": round(100.0 * float(live_state["overall_integrity_ratio"]), 2),
+        "total_missing_components": live_state["total_missing_components"],
+        "incomplete_blocks": [b for b in live_state["blocks"] if not b["is_full_integrity"]][:100],
+    }
+
+
+@mcp.tool()
+def se_character_build_blueprint(
+    blueprint_name: Optional[str] = None,
+    sbc_path: Optional[str] = None,
+    blocks: Optional[List[Dict[str, Any]]] = None,
+    grid_size: str = "Small",
+    live_grid: Optional[str] = None,
+    display_name: Optional[str] = None,
+    is_static: Optional[bool] = None,
+    position: Optional[List[float]] = None,
+    max_blocks: int = 0,
+    batch_size: int = 20,
+    move_mode: str = "fly",
+    fly_speed_mps: float = 12.0,
+    as_unwelded_frame: bool = True,
+    weld_to_full: bool = True,
+    weld_ticks_per_block: int = 8,
+    pull_from_cargo: bool = True,
+    auto_stock_components: bool = True,
+    repair_mismatches: bool = True,
+    max_repair_passes: int = 2,
+    stabilize_during_build: bool = True,
+    release_stabilization_when_complete: bool = True,
+    attach_mechanical_subgrids: bool = True,
+    allow_unowned_dlc: bool = False,
+) -> Dict[str, Any]:
+    """Closed-loop manual character ship/rover/base builder:
+    Pilots the in-game astronaut character to manually construct and weld a target blueprint (or explicit blocks list) block-by-block:
+    1. Computes a 100% structurally connected BFS build order (keel & internal functional blocks before exterior armor/thrusters).
+    2. Flies the character around the hull to unobstructed 3D standoff poses, places unwelded construction frames, switches to the hand welder, stocks/transfers components, and welds each block to 100% integrity across 60 Hz simulation ticks.
+    3. Runs closed-loop se_verify_build_progress after each batch and automatically performs up to max_repair_passes self-healing passes (grinding mismatched blocks, re-placing missed blocks, and finishing any partial welds) so construction is guaranteed verified."""
+    CATALOG.ensure_loaded()
+    if blocks is not None:
+        doc = _build_temp_doc_from_blocks_list(
+            blocks,
+            grid_size=grid_size,
+            is_static=bool(is_static) if is_static is not None else False,
+            allow_unowned_dlc=allow_unowned_dlc,
+            name=display_name or "Manual_Ship_Construct",
+        )
+    else:
+        doc = _resolve_blueprint_doc(blueprint_name=blueprint_name, sbc_path=sbc_path)
+
+    if not allow_unowned_dlc:
+        for b in doc.primary_grid.blocks:
+            spec = CATALOG.get_block(b.key)
+            if spec is not None and not CATALOG.is_dlc_installed(spec.dlc):
+                raise ValueError(f"Blueprint block '{b.key}' at {b.min_pos} requires uninstalled DLC '{spec.dlc}'.")
+
+    target_name = display_name or doc.name
+    target_static = doc.primary_grid.is_static if is_static is None else is_static
+
+    active_grid_selector: Optional[str] = live_grid
+    live_occupied_cells: set = set()
+
+    # If resuming onto an existing live_grid, inspect its current state first!
+    if active_grid_selector:
+        live_state = BRIDGE.call("inspect_grid_build_state", _grid_rpc_selector(active_grid_selector))
+        pre_verify = verify_grid_against_blueprint(doc, live_state, CATALOG)
+        if repair_mismatches and pre_verify["mismatched_blocks"]:
+            grind_Targets = [m["conflicting_min"] for m in pre_verify["mismatched_blocks"]]
+            BRIDGE.call(
+                "character_grind_blocks",
+                {
+                    **_grid_rpc_selector(active_grid_selector),
+                    "positions": grind_Targets,
+                    "move_mode": move_mode,
+                    "fly_speed_mps": fly_speed_mps,
+                    "ticks_per_block": max(2, weld_ticks_per_block),
+                    "rpc_timeout_sec": 180,
+                },
+                timeout=185.0,
+            )
+            live_state = BRIDGE.call("inspect_grid_build_state", _grid_rpc_selector(active_grid_selector))
+
+        for lb in live_state.get("blocks", []):
+            lmin = lb["min"]
+            lmax = lb["max"]
+            for x in range(lmin[0], lmax[0] + 1):
+                for y in range(lmin[1], lmax[1] + 1):
+                    for z in range(lmin[2], lmax[2] + 1):
+                        live_occupied_cells.add((x, y, z))
+
+    plan_info = plan_connected_build_order(doc.primary_grid, existing_live_cells=live_occupied_cells)
+    ordered_blocks = list(plan_info["ordered_blocks"])
+    # Append any disconnected blocks at end (with require_adjacent relaxed only for disconnected blueprint islands)
+    disconnected_set = {b.min_pos for b in plan_info["disconnected_blocks"]}
+    ordered_blocks.extend(plan_info["disconnected_blocks"])
+
+    limit = len(ordered_blocks) if (max_blocks is None or max_blocks <= 0) else min(len(ordered_blocks), max_blocks)
+    target_slice = ordered_blocks[:limit]
+    is_full_blueprint_run = limit == len(ordered_blocks)
+
+    chunk_sz = max(1, min(60, batch_size))
+    total_placed = 0
+    total_welded = 0
+    batches_executed = 0
+    batch_failures: List[Dict[str, Any]] = []
+
+    for start in range(0, len(target_slice), chunk_sz):
+        chunk = target_slice[start : start + chunk_sz]
+        rpc_blocks = [b.to_rpc_dict() for b in chunk]
+        has_disconnected = any(b.min_pos in disconnected_set for b in chunk)
+
+        req_params: Dict[str, Any] = {
+            "blocks": rpc_blocks,
+            "create_new_grid": active_grid_selector is None,
+            "display_name": target_name,
+            "is_static": target_static,
+            "move_mode": move_mode,
+            "fly_speed_mps": fly_speed_mps,
+            "as_unwelded_frame": as_unwelded_frame,
+            "weld_to_full": weld_to_full,
+            "weld_ticks_per_block": weld_ticks_per_block,
+            "require_adjacent": not has_disconnected,
+            "overwrite": repair_mismatches,
+            "pull_from_cargo": pull_from_cargo,
+            "auto_stock_components": auto_stock_components,
+            "stabilize_during_build": stabilize_during_build,
+            "release_stabilization_when_done": False,
+            "rpc_timeout_sec": 240,
+        }
+        if active_grid_selector is not None:
+            req_params.update(_grid_rpc_selector(active_grid_selector))
+        elif position is not None:
+            req_params["position"] = position
+
+        res = BRIDGE.call("character_build_sequence", req_params, timeout=250.0)
+        batches_executed += 1
+        total_placed += int(res.get("placed_count", 0))
+        total_welded += int(res.get("welded_to_full_count", 0))
+        if res.get("failures"):
+            batch_failures.extend(res["failures"])
+        if active_grid_selector is None and res.get("grid_id"):
+            active_grid_selector = str(res["grid_id"])
+
+    if not active_grid_selector:
+        raise RuntimeError("Manual build failed to create or resolve a live grid.")
+
+    # Closed-loop verification + automatic self-healing repair passes!
+    live_state = BRIDGE.call("inspect_grid_build_state", _grid_rpc_selector(active_grid_selector))
+    verification = verify_grid_against_blueprint(doc, live_state, CATALOG)
+    repair_passes_run = 0
+
+    while (
+        is_full_blueprint_run
+        and weld_to_full
+        and not verification["verified_complete"]
+        and repair_passes_run < max_repair_passes
+    ):
+        repair_passes_run += 1
+
+        # 1. Grind any wrong/conflicting blocks if allowed
+        if repair_mismatches and verification["mismatched_blocks"]:
+            BRIDGE.call(
+                "character_grind_blocks",
+                {
+                    **_grid_rpc_selector(active_grid_selector),
+                    "positions": [m["conflicting_min"] for m in verification["mismatched_blocks"]],
+                    "move_mode": move_mode,
+                    "fly_speed_mps": fly_speed_mps,
+                    "ticks_per_block": max(2, weld_ticks_per_block),
+                    "rpc_timeout_sec": 180,
+                },
+                timeout=185.0,
+            )
+
+        # 2. Weld any incomplete blocks already placed
+        if verification["incomplete_blocks"]:
+            BRIDGE.call(
+                "character_weld_blocks",
+                {
+                    **_grid_rpc_selector(active_grid_selector),
+                    "positions": [ib["min"] for ib in verification["incomplete_blocks"]],
+                    "move_mode": move_mode,
+                    "fly_speed_mps": fly_speed_mps,
+                    "ticks_per_block": max(4, weld_ticks_per_block),
+                    "pull_from_cargo": pull_from_cargo,
+                    "auto_stock_components": auto_stock_components,
+                    "rpc_timeout_sec": 180,
+                },
+                timeout=185.0,
+            )
+
+        # 3. Re-place & weld any remaining missing blocks in connected order
+        live_state = BRIDGE.call("inspect_grid_build_state", _grid_rpc_selector(active_grid_selector))
+        verification = verify_grid_against_blueprint(doc, live_state, CATALOG)
+        if verification["missing_block_count"] > 0:
+            present_mins = {
+                tuple(int(v) for v in lb["min"])
+                for lb in live_state.get("blocks", [])
+            }
+            still_missing = [b for b in ordered_blocks if b.min_pos not in present_mins]
+            if still_missing:
+                fix_res = BRIDGE.call(
+                    "character_build_sequence",
+                    {
+                        **_grid_rpc_selector(active_grid_selector),
+                        "blocks": [b.to_rpc_dict() for b in still_missing],
+                        "create_new_grid": False,
+                        "move_mode": move_mode,
+                        "fly_speed_mps": fly_speed_mps,
+                        "as_unwelded_frame": as_unwelded_frame,
+                        "weld_to_full": weld_to_full,
+                        "weld_ticks_per_block": weld_ticks_per_block,
+                        "require_adjacent": False,
+                        "overwrite": repair_mismatches,
+                        "pull_from_cargo": pull_from_cargo,
+                        "auto_stock_components": auto_stock_components,
+                        "stabilize_during_build": stabilize_during_build,
+                        "release_stabilization_when_done": False,
+                        "rpc_timeout_sec": 240,
+                    },
+                    timeout=250.0,
+                )
+                total_placed += int(fix_res.get("placed_count", 0))
+                total_welded += int(fix_res.get("welded_to_full_count", 0))
+
+        live_state = BRIDGE.call("inspect_grid_build_state", _grid_rpc_selector(active_grid_selector))
+        verification = verify_grid_against_blueprint(doc, live_state, CATALOG)
+
+    # Attach mechanical wheel/rotor/piston top parts if present on welded suspensions/stators
+    subgrids_attached = 0
+    if attach_mechanical_subgrids and is_full_blueprint_run and verification["verified_complete"]:
+        for b in doc.primary_grid.blocks:
+            if b.type_id in ("MotorSuspension", "MotorStator", "MotorAdvancedStator", "ExtendedPistonBase"):
+                try:
+                    att = BRIDGE.call(
+                        "attach_subgrid",
+                        {**_grid_rpc_selector(active_grid_selector), "block_pos": list(b.min_pos)},
+                    )
+                    if att.get("attached"):
+                        subgrids_attached += 1
+                except Exception:
+                    pass
+
+    # Release temporary build stabilization once the full ship is verified complete (unless originally static)
+    if (
+        stabilize_during_build
+        and release_stabilization_when_complete
+        and not target_static
+        and is_full_blueprint_run
+        and verification["verified_complete"]
+    ):
+        BRIDGE.call("commit_staging", {**_grid_rpc_selector(active_grid_selector), "keep_static": False})
+
+    return {
+        "grid_id": verification["grid_id"],
+        "grid_name": verification["grid_name"],
+        "blueprint_name": doc.name,
+        "full_blueprint_targeted": is_full_blueprint_run,
+        "batches_executed": batches_executed,
+        "blocks_placed_this_run": total_placed,
+        "blocks_welded_this_run": total_welded,
+        "self_healing_repair_passes": repair_passes_run,
+        "mechanical_subgrids_attached": subgrids_attached,
+        "connected_plan_single_island": plan_info["is_single_connected_component"],
+        "initial_batch_failures": batch_failures,
+        "verification": verification,
+    }
+
+
+@mcp.tool()
+def se_character_enter_cockpit(
+    live_grid: Optional[str] = None,
+    action: str = "enter",
+    cockpit_name: Optional[str] = None,
+    cockpit_pos: Optional[List[int]] = None,
+    auto_approach: bool = True,
+    move_mode: str = "fly",
+    speed_mps: float = 8.0,
+    max_interact_distance: float = 3.5,
+) -> Dict[str, Any]:
+    """Survival & Creative Cockpit boarding/exiting tool:
+    - action='enter': Walks/flies the astronaut character within interactive reach (<=3.5m) of a functional Cockpit / Flight Seat on live_grid, stows active hand tools, climbs inside (AttachPilot + first-person cockpit camera), and returns full seated cockpit, toolbar, and LCD telemetry.
+    - action='exit': Exits the currently occupied Cockpit back to astronaut foot/jetpack control.
+    - action='inspect': Inspects the currently occupied Cockpit (or target Cockpit on live_grid), including all bound G-menu toolbar slots and LCD panels."""
+    params: Dict[str, Any] = {
+        "action": action,
+        "auto_approach": auto_approach,
+        "move_mode": move_mode,
+        "speed_mps": speed_mps,
+        "max_interact_distance": max_interact_distance,
+        "rpc_timeout_sec": 60,
+    }
+    if live_grid:
+        params.update(_grid_rpc_selector(live_grid))
+    if cockpit_name:
+        params["cockpit_name"] = cockpit_name
+    if cockpit_pos is not None:
+        params["cockpit_pos"] = list(_parse_vec3i(cockpit_pos))
+    return BRIDGE.call("character_enter_cockpit", params, timeout=65.0)
+
+
+@mcp.tool()
+def se_character_configure_cockpit(
+    clear_toolbar_first: bool = False,
+    cockpit_new_name: Optional[str] = None,
+    cockpit_custom_data: Optional[str] = None,
+    cockpit_properties: Optional[Dict[str, Any]] = None,
+    groups: Optional[List[Dict[str, Any]]] = None,
+    terminal_configs: Optional[List[Dict[str, Any]]] = None,
+    lcd_panels: Optional[List[Dict[str, Any]]] = None,
+    toolbar_bindings: Optional[List[Dict[str, Any]]] = None,
+    live_grid: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Survival-authentic manual Cockpit & G-menu Toolbar configuration tool:
+    Requires the player's astronaut character to be physically seated inside the Cockpit (call se_character_enter_cockpit first!).
+    While seated inside the Cockpit, configures:
+    - groups: [{'name': 'Thrusters', 'positions': [[x,y,z], ...]}]
+    - cockpit_properties: {'MainCockpit': True, 'ControlThrusters': True, 'ControlGyros': True, 'ControlWheels': False, 'DampenersOverride': True, 'HorizonIndicator': True}
+    - terminal_configs: [{'block_name': '...', 'new_name': '...', 'properties': {...}, 'trigger_action': '...'}]
+    - lcd_panels: [{'surface_index': 0, 'script_name': 'TSS_ArtificialHorizon'}, ...]
+    - toolbar_bindings: [{'slot': 1..9, 'page': 0, 'action': 'OnOff'|'SwitchLock'|'Recharge', 'target_group': '...', 'target_name': '...'}]
+    Returns the complete live readback of all bound Cockpit toolbar slots, flight flags, and LCD surfaces."""
+    params: Dict[str, Any] = {
+        "clear_toolbar_first": clear_toolbar_first,
+    }
+    if live_grid:
+        params.update(_grid_rpc_selector(live_grid))
+    if cockpit_new_name:
+        params["cockpit_new_name"] = cockpit_new_name
+    if cockpit_custom_data is not None:
+        params["cockpit_custom_data"] = cockpit_custom_data
+    if cockpit_properties is not None:
+        params["cockpit_properties"] = cockpit_properties
+    if groups is not None:
+        params["groups"] = groups
+    if terminal_configs is not None:
+        params["terminal_configs"] = terminal_configs
+    if lcd_panels is not None:
+        params["lcd_panels"] = lcd_panels
+    if toolbar_bindings is not None:
+        params["toolbar_bindings"] = toolbar_bindings
+    return BRIDGE.call("character_configure_cockpit", params)
+
+
+@mcp.tool()
+def se_character_pilot_action(
+    trigger_slot: Optional[int] = None,
+    trigger_slots: Optional[List[int]] = None,
+    page: int = 0,
+    switch_dampeners: bool = False,
+    switch_landing_gears: bool = False,
+    switch_lights: bool = False,
+    switch_thrusters: bool = False,
+    switch_handbrake: bool = False,
+    switch_reactors: bool = False,
+    move_indicator: Optional[List[float]] = None,
+    rotation_indicator: Optional[List[float]] = None,
+    roll_indicator: float = 0.0,
+    duration_ticks: int = 0,
+    exit_after: bool = False,
+) -> Dict[str, Any]:
+    """Operate ship controls manually from the pilot seat while seated inside a Cockpit:
+    - trigger_slot / trigger_slots: press G-menu toolbar hotkeys 1..9 on `page` (0-indexed)
+    - switch_dampeners (Z), switch_landing_gears (P), switch_lights (L), switch_thrusters, switch_handbrake, switch_reactors (Y)
+    - move_indicator [x, y, z] (+X=Right, +Y=Up, -Z=Forward, +Z=Backward) + rotation_indicator [pitch, yaw] + roll_indicator across `duration_ticks` 60 Hz frames for live hover/flight testing!"""
+    params: Dict[str, Any] = {
+        "page": page,
+        "switch_dampeners": switch_dampeners,
+        "switch_landing_gears": switch_landing_gears,
+        "switch_lights": switch_lights,
+        "switch_thrusters": switch_thrusters,
+        "switch_handbrake": switch_handbrake,
+        "switch_reactors": switch_reactors,
+        "roll_indicator": roll_indicator,
+        "duration_ticks": duration_ticks,
+        "exit_after": exit_after,
+        "rpc_timeout_sec": 60,
+    }
+    if trigger_slot is not None:
+        params["trigger_slot"] = trigger_slot
+    if trigger_slots is not None:
+        params["trigger_slots"] = trigger_slots
+    if move_indicator is not None:
+        params["move_indicator"] = move_indicator
+    if rotation_indicator is not None:
+        params["rotation_indicator"] = rotation_indicator
+    return BRIDGE.call("character_pilot_action", params, timeout=65.0)
+
+
+@mcp.tool()
+def se_save_world(custom_save_name: Optional[str] = None) -> Dict[str, Any]:
+    """Save the currently loaded Space Engineers world session to disk."""
+    params: Dict[str, Any] = {}
+    if custom_save_name:
+        params["custom_save_name"] = custom_save_name
+    return BRIDGE.call("save_world", params)
 
 
 def main() -> None:

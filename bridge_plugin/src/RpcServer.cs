@@ -117,7 +117,7 @@ namespace SpaceEngineersMcpBridge
                     {
                         { "ok", true },
                         { "service", "SpaceEngineersMcpBridge" },
-                        { "version", "1.1.0" }
+                        { "version", "1.2.0" }
                     }));
                     return;
                 }
@@ -152,8 +152,14 @@ namespace SpaceEngineersMcpBridge
                     Params = rpcParams
                 };
 
+                int timeoutSec = 120;
+                if (rpcParams.ContainsKey("rpc_timeout_sec") && rpcParams["rpc_timeout_sec"] != null)
+                {
+                    try { timeoutSec = Math.Max(15, Math.Min(600, Convert.ToInt32(rpcParams["rpc_timeout_sec"]))); } catch { }
+                }
+
                 _dispatcher.Enqueue(call);
-                if (!call.DoneEvent.Wait(TimeSpan.FromSeconds(25)))
+                if (!call.DoneEvent.Wait(TimeSpan.FromSeconds(timeoutSec)))
                 {
                     WriteJson(resp, 504, ser.Serialize(new Dictionary<string, object>
                     {
@@ -216,14 +222,22 @@ namespace SpaceEngineersMcpBridge
         }
     }
 
+    internal class ActiveMultiTickCall
+    {
+        public PendingRpcCall Call;
+        public IMultiTickJob Job;
+    }
+
     public class CommandDispatcher
     {
         private readonly BridgeConfig _config;
         private readonly ConcurrentQueue<PendingRpcCall> _queue = new ConcurrentQueue<PendingRpcCall>();
+        private readonly List<ActiveMultiTickCall> _activeJobs = new List<ActiveMultiTickCall>();
         private readonly WorldInspector _world;
         private readonly GridBuilder _builder;
         private readonly SubgridAndTurnkey _turnkey;
         private readonly ViewportCapture _viewport;
+        private readonly CharacterController _character;
 
         public CommandDispatcher(BridgeConfig config)
         {
@@ -232,6 +246,8 @@ namespace SpaceEngineersMcpBridge
             _builder = new GridBuilder();
             _turnkey = new SubgridAndTurnkey(_builder);
             _viewport = new ViewportCapture();
+            _character = new CharacterController();
+            _character.SetTurnkey(_turnkey);
         }
 
         public void Enqueue(PendingRpcCall call)
@@ -241,14 +257,49 @@ namespace SpaceEngineersMcpBridge
 
         public void DrainOnGameThread(int maxItems)
         {
+            // Step any active 60 Hz multi-tick character flight / manual build / weld jobs first
+            for (int i = _activeJobs.Count - 1; i >= 0; i--)
+            {
+                ActiveMultiTickCall active = _activeJobs[i];
+                try
+                {
+                    object jobRes;
+                    string jobErr;
+                    if (active.Job.TickOnGameThread(out jobRes, out jobErr))
+                    {
+                        _activeJobs.RemoveAt(i);
+                        active.Call.Result = jobRes;
+                        active.Call.Error = jobErr;
+                        active.Call.DoneEvent.Set();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _activeJobs.RemoveAt(i);
+                    active.Call.Error = ex.Message;
+                    active.Call.DoneEvent.Set();
+                }
+            }
+
             int processed = 0;
             PendingRpcCall call;
             while (processed < maxItems && _queue.TryDequeue(out call))
             {
                 processed++;
+                bool deferredToMultiTick = false;
                 try
                 {
-                    call.Result = Dispatch(call.Method, call.Params);
+                    object dispatched = Dispatch(call.Method, call.Params);
+                    var multiJob = dispatched as IMultiTickJob;
+                    if (multiJob != null)
+                    {
+                        deferredToMultiTick = true;
+                        _activeJobs.Add(new ActiveMultiTickCall { Call = call, Job = multiJob });
+                    }
+                    else
+                    {
+                        call.Result = dispatched;
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -256,7 +307,10 @@ namespace SpaceEngineersMcpBridge
                 }
                 finally
                 {
-                    call.DoneEvent.Set();
+                    if (!deferredToMultiTick)
+                    {
+                        call.DoneEvent.Set();
+                    }
                 }
             }
         }
@@ -297,6 +351,20 @@ namespace SpaceEngineersMcpBridge
 
                 // Non-intrusive Viewport & Spectator Orbit Capture
                 case "capture_viewport": return _viewport.CaptureViewport(p);
+
+                // Manual Character Control, Flight, Hand Tools, Inventory, Block-by-Block Welding & Verification
+                case "get_character_state": return _character.GetCharacterState(p);
+                case "character_control": return _character.ControlCharacter(p);
+                case "character_equip": return _character.EquipToolOrBlock(p);
+                case "manage_character_inventory": return _character.ManageCharacterInventory(p);
+                case "character_build_sequence": return _character.ManualBuildSequence(p);
+                case "character_weld_blocks": return _character.ManualWeldBlocks(p);
+                case "character_grind_blocks": return _character.ManualGrindBlocks(p);
+                case "inspect_grid_build_state": return _character.InspectGridBuildState(p);
+                case "save_world": return _character.SaveWorld(p);
+                case "character_enter_cockpit": return _character.EnterOrExitCockpit(p);
+                case "character_configure_cockpit": return _character.SeatedConfigureCockpit(p);
+                case "character_pilot_action": return _character.SeatedPilotAction(p);
 
                 // Optional config-gated C# eval escape hatch
                 case "eval_csharp":
