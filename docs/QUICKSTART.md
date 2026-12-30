@@ -10,12 +10,12 @@ This project combines:
 
 ## 2. Launching Space Engineers with Live MCP Control
 
-### Option A: Zero-Install 1-Click Direct Launch (Recommended)
-Double-click or run:
+### Option A: Zero-Pulsar 1-Click Direct Launch (Recommended)
+Double-click the Start Menu shortcut **"Launch Space Engineers 1 (with MCP Bridge)"** or run:
 ```bat
-C:\Users\Precision Xeon\.gemini\antigravity\scratch\space-engineers-mcp\launch_se_with_mcp.bat
+"%LOCALAPPDATA%\Space-Engineers-MCP\launch_se_with_mcp.bat"
 ```
-This launches `SpaceEngineers.exe -plugin "...\SpaceEngineersMcpBridge.dll"` directly with `SE_MCP_CONFIG` pointing to `config.json`.
+This runs `SpaceEngineersMcpLauncher.exe`, a self-compiled `.NET Framework 4.8` in-process bootstrapper that sets `SteamAppId=244850`, creates an `AppDomain` rooted at your discovered `SpaceEngineers\Bin64` directory, registers `SpaceEngineersMcpBridge.dll` via `VRage.Plugins.MyPlugins.RegisterUserAssemblyFiles` (bypassing SE `v1.211`'s client `-plugin` CLI whitelist without modifying any Steam files or requiring Pulsar), and supports an optional `-loadworld "<save_folder>"` argument.
 
 ### Option B: Deploy to Pulsar Plugin Loader
 If you install [Pulsar](https://github.com/SpaceGT/Pulsar), run:

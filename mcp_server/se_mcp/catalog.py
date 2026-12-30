@@ -484,12 +484,13 @@ class SpaceEngineersCatalog:
         id_el = def_el.find("Id")
         if id_el is None:
             return None
-        type_id = _text(id_el, "TypeId", "")
+        type_id_raw = _text(id_el, "TypeId", "")
         subtype_name = _text(id_el, "SubtypeId", "")
-        if not type_id:
+        if not type_id_raw:
             return None
 
-        xsi_type = type_id if type_id.startswith("MyObjectBuilder_") else f"MyObjectBuilder_{type_id}"
+        type_id = type_id_raw[len("MyObjectBuilder_") :] if type_id_raw.startswith("MyObjectBuilder_") else type_id_raw
+        xsi_type = f"MyObjectBuilder_{type_id}"
         disp_raw = _text(def_el, "DisplayName", subtype_name or type_id)
         desc_raw = _text(def_el, "Description", "")
         cube_size = _text(def_el, "CubeSize", "Large")

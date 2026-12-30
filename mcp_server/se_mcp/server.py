@@ -83,8 +83,8 @@ def _resolve_blueprint_doc(
 
     if sbc_path:
         p = Path(sbc_path)
-        if not p.exists():
-            raise FileNotFoundException(f"SBC file not found: {p}")
+        if sbc_path and not Path(sbc_path).exists():
+            raise FileNotFoundError(f"SBC file not found: {p}")
         doc = BlueprintDocument.load_from_sbc(p, CATALOG)
         WORKSPACES[doc.name] = doc
         return doc
@@ -959,7 +959,7 @@ def se_load_into_projector(
         else:
             candidate = CFG.local_blueprints_path / blueprint_name / "bp.sbc"
             if not candidate.exists():
-                raise FileNotFoundException(f"Blueprint not found: {candidate}")
+                raise FileNotFoundError(f"Blueprint not found: {candidate}")
             resolved_path = str(candidate)
 
     params = _grid_rpc_selector(live_grid)

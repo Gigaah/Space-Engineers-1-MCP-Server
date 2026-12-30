@@ -106,7 +106,7 @@ namespace SpaceEngineersMcpBridge
             IMyCubeGrid grid = ParamHelper.ResolveGrid(p);
             var results = new List<string>();
 
-            // Optional Block Group creation
+            // Optional Block Group creation using MyCubeGrid.AddGroupBlocksTo (initializes internal group parent properly!)
             string createGroupName = ParamHelper.GetString(p, "create_group_name", "");
             var groupPositions = p != null && p.ContainsKey("group_block_positions") ? (p["group_block_positions"] as IList) : null;
             if (!string.IsNullOrEmpty(createGroupName) && groupPositions != null)
@@ -114,26 +114,37 @@ namespace SpaceEngineersMcpBridge
                 var myGrid = grid as MyCubeGrid;
                 if (myGrid != null)
                 {
-                    var ctor = typeof(MyBlockGroup).GetConstructor(
-                        BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
-                        null, Type.EmptyTypes, null);
-                    FieldInfo blocksField = typeof(MyBlockGroup).GetField(
-                        "Blocks", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
-                    if (ctor != null && blocksField != null)
+                    var matchedBlocks = new List<MyTerminalBlock>();
+                    foreach (object item in groupPositions)
                     {
-                        var bg = (MyBlockGroup)ctor.Invoke(null);
-                        bg.Name.Clear().Append(createGroupName);
-                        var blockSet = (HashSet<MyTerminalBlock>)blocksField.GetValue(bg);
-                        foreach (object item in groupPositions)
+                        Vector3I pos = ParamHelper.GetVec3I(item, Vector3I.Zero);
+                        IMySlimBlock slim = grid.GetCubeBlock(pos);
+                        var termBlk = slim != null ? (slim.FatBlock as MyTerminalBlock) : null;
+                        if (termBlk != null)
+                            matchedBlocks.Add(termBlk);
+                    }
+
+                    MethodInfo removeGroupMethod = typeof(MyCubeGrid).GetMethod(
+                        "RemoveGroupByName",
+                        BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+                    MethodInfo addGroupMethod = typeof(MyCubeGrid).GetMethod(
+                        "AddGroup",
+                        BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
+                        null,
+                        new Type[] { typeof(MyObjectBuilder_BlockGroup) },
+                        null);
+
+                    if (addGroupMethod != null)
+                    {
+                        if (removeGroupMethod != null)
+                            removeGroupMethod.Invoke(myGrid, new object[] { createGroupName });
+                        var grpOb = new MyObjectBuilder_BlockGroup { Name = createGroupName };
+                        foreach (MyTerminalBlock tb in matchedBlocks)
                         {
-                            Vector3I pos = ParamHelper.GetVec3I(item, Vector3I.Zero);
-                            IMySlimBlock slim = grid.GetCubeBlock(pos);
-                            var termBlk = slim != null ? (slim.FatBlock as MyTerminalBlock) : null;
-                            if (termBlk != null)
-                                blockSet.Add(termBlk);
+                            grpOb.Blocks.Add(tb.Position);
                         }
-                        myGrid.ModifyGroup(bg);
-                        results.Add("Created/updated group '" + createGroupName + "' with " + blockSet.Count + " blocks.");
+                        addGroupMethod.Invoke(myGrid, new object[] { grpOb });
+                        results.Add("Created/updated group '" + createGroupName + "' with " + matchedBlocks.Count + " blocks.");
                     }
                 }
             }
@@ -291,7 +302,7 @@ namespace SpaceEngineersMcpBridge
 
             return new Dictionary<string, object>
             {
-                { "cockpit", cockpit.CustomName },
+                { "cockpit", cockpit.CustomName != null ? cockpit.CustomName.ToString() : term.CustomName },
                 { "slots_bound", boundCount }
             };
         }
@@ -357,6 +368,22 @@ namespace SpaceEngineersMcpBridge
             if (pb == null)
                 throw new ArgumentException("Target block '" + term.CustomName + "' is not a Programmable Block.");
 
+            bool scriptsWereEnabled = MyAPIGateway.Session != null &&
+                                      MyAPIGateway.Session.SessionSettings != null &&
+                                      MyAPIGateway.Session.SessionSettings.EnableIngameScripts;
+            bool autoEnabledInWorld = false;
+            if (!scriptsWereEnabled && MyAPIGateway.Session != null && MyAPIGateway.Session.SessionSettings != null)
+            {
+                bool canEnable = MyAPIGateway.Session.CreativeMode ||
+                                 (MyAPIGateway.Session.LocalHumanPlayer != null &&
+                                  MyAPIGateway.Session.IsUserAdmin(MyAPIGateway.Session.LocalHumanPlayer.SteamUserId));
+                if (canEnable)
+                {
+                    MyAPIGateway.Session.SessionSettings.EnableIngameScripts = true;
+                    autoEnabledInWorld = true;
+                }
+            }
+
             string code = ParamHelper.GetString(p, "code", "");
             pb.ProgramData = code;
             pb.Recompile();
@@ -371,6 +398,8 @@ namespace SpaceEngineersMcpBridge
             return new Dictionary<string, object>
             {
                 { "programmable_block", pb.CustomName },
+                { "ingame_scripts_enabled", MyAPIGateway.Session != null && MyAPIGateway.Session.SessionSettings != null && MyAPIGateway.Session.SessionSettings.EnableIngameScripts },
+                { "auto_enabled_ingame_scripts", autoEnabledInWorld },
                 { "has_compile_errors", pb.HasCompileErrors },
                 { "detailed_info", pb.DetailedInfo },
                 { "executed", ran }
@@ -388,19 +417,57 @@ namespace SpaceEngineersMcpBridge
             string sbcPath = ParamHelper.GetString(p, "sbc_path", "");
             if (string.IsNullOrEmpty(sbcPath))
                 throw new ArgumentException("load_into_projector requires 'sbc_path'.");
+            if (!System.IO.File.Exists(sbcPath))
+                throw new System.IO.FileNotFoundException("Blueprint .sbc file not found: " + sbcPath);
+
+            // Ensure projector is turned ON so TotalBlocks / RemainingBlocks populate immediately
+            var func = proj as Sandbox.ModAPI.Ingame.IMyFunctionalBlock;
+            if (func != null && !func.Enabled)
+                func.Enabled = true;
 
             if (p.ContainsKey("offset") && p["offset"] != null)
                 proj.ProjectionOffset = ParamHelper.GetVec3I(p["offset"], Vector3I.Zero);
             if (p.ContainsKey("rotation") && p["rotation"] != null)
                 proj.ProjectionRotation = ParamHelper.GetVec3I(p["rotation"], Vector3I.Zero);
 
-            bool ok = proj.LoadBlueprint(sbcPath);
+            // Deserialize XML directly and invoke SetNewBlueprint (avoids popup GUI error & loads multi-subgrid blueprints cleanly!)
+            MyObjectBuilder_Definitions defs;
+            bool ok = false;
+            if (VRage.ObjectBuilders.MyObjectBuilderSerializer.DeserializeXML(sbcPath, out defs) && defs != null)
+            {
+                MyObjectBuilder_CubeGrid[] grids = null;
+                if (defs.ShipBlueprints != null && defs.ShipBlueprints.Length > 0)
+                    grids = defs.ShipBlueprints[0].CubeGrids;
+                else if (defs.Prefabs != null && defs.Prefabs.Length > 0)
+                    grids = defs.Prefabs[0].CubeGrids;
+
+                if (grids != null && grids.Length > 0)
+                {
+                    GridBuilder.SanitizeGridBuilders(grids);
+                    MethodInfo setNewBp = proj.GetType().GetMethod(
+                        "SetNewBlueprint",
+                        BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+                    if (setNewBp != null)
+                    {
+                        var list = new List<MyObjectBuilder_CubeGrid>(grids);
+                        setNewBp.Invoke(proj, new object[] { list });
+                        ok = true;
+                    }
+                    else
+                    {
+                        proj.SetProjectedGrid(grids[0]);
+                        ok = true;
+                    }
+                }
+            }
+
             proj.UpdateOffsetAndRotation();
 
             return new Dictionary<string, object>
             {
                 { "projector", proj.CustomName },
                 { "loaded", ok },
+                { "projected_grid_active", proj.ProjectedGrid != null },
                 { "total_blocks", proj.TotalBlocks },
                 { "remaining_blocks", proj.RemainingBlocks },
                 { "buildable_blocks_now", proj.BuildableBlocksCount },

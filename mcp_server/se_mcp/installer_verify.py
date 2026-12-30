@@ -122,7 +122,7 @@ def check_python_dependencies() -> dict[str, Any]:
                 ver = importlib.metadata.version(dist_name)
             except importlib.metadata.PackageNotFoundError:
                 top = importlib.import_module(mod_name.split(".")[0])
-                ver = str(getattr(top, "__version__", getattr(mod, "__version__", "1.0.0")))
+                ver = str(getattr(top, "__version__", getattr(mod, "__version__", "1.1.0")))
             installed[dist_name] = ver
             got_mm = _parse_major_minor(ver)
             if got_mm < min_ver:
@@ -195,18 +195,26 @@ def check_space_engineers_install(se_install_dir: str | None = None) -> dict[str
 
 
 def check_bridge_plugin_dll(install_root: Path | None = None) -> dict[str, Any]:
-    """Verify compiled C# in-game bridge plugin SpaceEngineersMcpBridge.dll is present."""
+    """Verify compiled C# in-game bridge plugin SpaceEngineersMcpBridge.dll & zero-Pulsar launcher are present."""
     root = install_root or PROJECT_ROOT
     dll_path = root / "bridge_plugin" / "bin" / "Release" / "SpaceEngineersMcpBridge.dll"
+    launcher_exe = root / "bridge_plugin" / "bin" / "Release" / "SpaceEngineersMcpLauncher.exe"
     launcher_bat = root / "launch_se_with_mcp.bat"
     if dll_path.is_file() and dll_path.stat().st_size > 20_000:
+        has_launcher_exe = launcher_exe.is_file()
         return {
             "name": "csharp_bridge_plugin",
             "status": "pass",
             "dll_path": str(dll_path),
             "dll_size_bytes": dll_path.stat().st_size,
+            "launcher_exe": str(launcher_exe) if has_launcher_exe else None,
             "launcher_bat": str(launcher_bat) if launcher_bat.exists() else None,
-            "message": f"Compiled SpaceEngineersMcpBridge.dll verified ({dll_path.stat().st_size:,} bytes).",
+            "message": (
+                f"Compiled SpaceEngineersMcpBridge.dll ({dll_path.stat().st_size:,} bytes) "
+                f"& zero-Pulsar SpaceEngineersMcpLauncher.exe verified."
+                if has_launcher_exe
+                else f"Compiled SpaceEngineersMcpBridge.dll verified ({dll_path.stat().st_size:,} bytes)."
+            ),
         }
     return {
         "name": "csharp_bridge_plugin",

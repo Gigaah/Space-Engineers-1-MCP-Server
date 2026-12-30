@@ -1,0 +1,96 @@
+================================================================================
+SPACE ENGINEERS 1 MCP SERVER & IN-GAME BRIDGE PLUGIN (WINDOWS 11 / 10)
+INSTALLER V1.1 -- REVISION NOTES HISTORY & SHA-256 HASHES
+================================================================================
+Release Date      : 2026-12-29
+Current Version   : V1.1 (Package v1.1.0 -- 41 Tools)
+Installer File    : Space-Engineers-1-MCP-InstallerV1.1.cmd
+Privilege Model   : Standard User (Medium Integrity / Zero UAC Elevation Required)
+Target Platform   : Windows 11 / 10 (64-bit) + Space Engineers 1 (.NET 4.8)
+Coexistence       : Installs to %LOCALAPPDATA%\Space-Engineers-MCP as
+                    'space-engineers' (localhost bridge port 18765) alongside
+                    Do-more Designer BRX, C-more EA7, and C-more EA9 MCP servers
+================================================================================
+
+CURRENT RELEASE (V1.1) SHA-256 CHECKSUMS
+----------------------------------------
+05f8e8adb7436daa8462647d0a4b95014fc326fd2a53f560ce7a4a8088069360  Space-Engineers-1-MCP-InstallerV1.1.cmd
+  File Size                  : 176,412 bytes
+  Embedded Payload SHA-256   : 3452ca9813d18eadc9ea8e44f0dc9b70301e4e0a29f7991efc61c19f1d2b23ef
+  Embedded Payload Size      : 127,094 bytes (39 bundled files)
+
+Windows PowerShell Verification Command:
+  Get-FileHash .\Space-Engineers-1-MCP-InstallerV1.1.cmd -Algorithm SHA256
+
+================================================================================
+COMPLETE REVISION HISTORY (V1.0 -- V1.1)
+================================================================================
+
+--------------------------------------------------------------------------------
+VERSION 1.1 (2026-12-29) -- Zero-Pulsar Bootstrapper & Live In-Game Engine Fixes
+--------------------------------------------------------------------------------
+File Names & SHA-256 Hashes:
+  * Space-Engineers-1-MCP-InstallerV1.1.cmd (176,412 bytes)
+      SHA-256          : 05f8e8adb7436daa8462647d0a4b95014fc326fd2a53f560ce7a4a8088069360
+      Embedded Payload : 3452ca9813d18eadc9ea8e44f0dc9b70301e4e0a29f7991efc61c19f1d2b23ef
+  * Space-Engineers-1-MCP-InstallerV1.1-Revision-Notes--And-SHA256-Hashes.txt
+  * Standalone .zip    : Not generated (single-file .cmd embeds & verifies ZIP)
+
+What's New & Fixed in V1.1 (41/41 MCP Tools Verified Offline & Live In-Game):
+  1. Zero-Pulsar .NET 4.8 AppDomain Plugin Bootstrapper (SpaceEngineersMcpLauncher.exe):
+     - Restores 1-click zero-Pulsar launching (launch_se_with_mcp.bat) on Space
+       Engineers v1.211+, where VRage.Plugins.MyPlugins.RegisterFromArgs enforces
+       a client-side SHA-256 whitelist on direct '-plugin' CLI paths.
+     - Sets Win32 SteamAppId=244850 / SteamGameId=244850 to prevent Steam
+       relaunch argument stripping, embeds a Windows 10/11 supportedOS +
+       dpiAware manifest, and configures discrete GPU preference (NvApi +
+       HKCU\Software\Microsoft\DirectX\UserGpuPreferences) for dual-GPU laptops.
+     - Creates a child AppDomain rooted at the discovered SpaceEngineers\Bin64
+       folder (ApplicationBase = seBin64, SpaceEngineers.exe.config) so
+       MyShaderCompiler resolves ..\Content\Shaders portably without writing
+       any files into Steam's installation directory, registers
+       SpaceEngineersMcpBridge.dll via MyPlugins.RegisterUserAssemblyFiles, and
+       supports an optional -loadworld "<session_dir>" CLI flag.
+  2. Pure In-Memory Live Grid SBC Serialization (GridBuilder.ExportGridSbc):
+     - Replaced temp-file MyObjectBuilderSerializer.SerializeXML disk writes
+       (blocked by Keen's ModAPI path sandbox) with in-memory XmlSerializer over
+       MemoryStream, enabling se_fill_box, se_mirror_region, se_build_room,
+       se_build_airlock, se_build_hull_shell, se_route_conveyor,
+       se_setup_wheel_chassis, se_analyze_grid, se_calculate_bom,
+       se_render_blueprint_preview, and se_save_blueprint on live_grid targets.
+  3. Toolbar NullReference Crash Sanitizer (blueprint.py & GridBuilder.cs):
+     - Emits initialized <Toolbar> elements in .sbc XML and sanitizes
+       MyObjectBuilder_Toolbar fields across all MyObjectBuilder_CubeBlock
+       subclasses (EventController, TimerBlock, SensorBlock, ButtonPanel,
+       TurretControlBlock, TargetDummyBlock) prior to RemapObjectBuilder and
+       SetNewBlueprint (fuzz-verified with 0 crashes across SE v1.211).
+  4. Live Block Group, Undo/Redo, Survival Projector & Programmable Block Fixes:
+     - Switched live Block Group creation in se_configure_terminal to
+       MyCubeGrid.AddGroup(MyObjectBuilder_BlockGroup) + SafeGetGridObjectBuilder
+       so GetObjectBuilder(true) and 20-step se_undo / se_redo work cleanly.
+     - Reworked se_load_into_projector to auto-enable the projector, deserialize
+       .sbc XML directly, and invoke MyProjectorBase.SetNewBlueprint (eliminating
+       in-game GUI error popups and supporting multi-subgrid projections).
+     - Updated se_upload_pb_script to auto-enable SessionSettings.EnableIngameScripts
+       in Creative/Admin worlds where ingame scripts default to false.
+     - Scaled se_get_player_target Large Grid surface stepping to 0.25*GridSize,
+       allowed se_get_dlc_and_mod_status at the Main Menu, normalized
+       MyObjectBuilder_Projector catalog keys, fixed ConfigureCockpitToolbar
+       StringBuilder JSON output, and fixed FileNotFoundError in server.py.
+
+--------------------------------------------------------------------------------
+VERSION 1.0 (2026-12-29) -- Initial Full-Stack Release (41 Tools)
+--------------------------------------------------------------------------------
+File Names & SHA-256 Hashes (Historical V1.0):
+  * Space-Engineers-1-MCP-InstallerV1.0.cmd (167,688 bytes)
+      SHA-256          : 1fa770231ff550ddf6cbe2689ff6f9d5983e4420ee35ed75c88e0fc1cd9fdae5
+      Embedded Payload : 7f69f70fe9b126444e2dad88a9793d60b063ca61df84f459e85ac2bd2e9e6496
+  * Space-Engineers-1-MCP-InstallerV1.0-Revision-Notes--And-SHA256-Hashes.txt
+
+Key Subsystems & Capabilities Introduced in V1.0:
+  1. 6-Stage Guided Smart Installer (SmartInstaller.ps1 & Single-File .cmd)
+  2. Two-Tier Architecture (Always-On Python MCP + .NET 4.8 C# In-Game Bridge)
+  3. Installed-DLC Detection, 1,576+ SBC Block Catalog & Workshop Mod Sync
+  4. Creative & Survival Projector Building + Smart Domain Builders
+  5. Turnkey Subgrids, On-Board Automation, Co-Design & Engineering Analyzer
+

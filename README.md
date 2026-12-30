@@ -1,22 +1,22 @@
 # Space Engineers 1 MCP Server & In-Game Bridge
 
-Production Windows 11 / 10 **Model Context Protocol (MCP)** server (`v1.0.0` — **41 tools**) and **`.NET Framework 4.8` C# In-Game Bridge Plugin** (`SpaceEngineersMcpBridge.dll`) for designing, analyzing, and building bases, wheeled land craft, spacecraft, and multi-subgrid mechanisms live inside **Space Engineers 1** in **Google Antigravity**, Claude Desktop, and Cursor.
+Production Windows 11 / 10 **Model Context Protocol (MCP)** server (`v1.1.0` — **41 tools**) and **`.NET Framework 4.8` C# In-Game Bridge Plugin & Zero-Pulsar Bootstrapper** (`SpaceEngineersMcpBridge.dll` + `SpaceEngineersMcpLauncher.exe`) for designing, analyzing, and building bases, wheeled land craft, spacecraft, and multi-subgrid mechanisms live inside **Space Engineers 1** in **Google Antigravity**, Claude Desktop, and Cursor.
 
 Coexists cleanly alongside **`domore-designer-brx`**, **`cmore-programmer`** (EA7), and **`cmore-ea9-programmer`** (EA9) using dedicated install directory `%LOCALAPPDATA%\Space-Engineers-MCP`, MCP server key `space-engineers`, and localhost bridge port `18765`.
 
 ---
 
-## One-Click Windows 11 / 10 Installation (`V1.0`)
+## One-Click Windows 11 / 10 Installation (`V1.1`)
 
 Double-click the single-file self-extracting installer in [`dist/`](dist/) (runs as a standard Windows user — **zero UAC elevation required**):
 
-- **Installer:** [`dist/Space-Engineers-1-MCP-InstallerV1.0.cmd`](dist/Space-Engineers-1-MCP-InstallerV1.0.cmd)
-- **Revision & Checksum History:** [`dist/Space-Engineers-1-MCP-InstallerV1.0-Revision-Notes--And-SHA256-Hashes.txt`](dist/Space-Engineers-1-MCP-InstallerV1.0-Revision-Notes--And-SHA256-Hashes.txt)
+- **Installer:** [`dist/Space-Engineers-1-MCP-InstallerV1.1.cmd`](dist/Space-Engineers-1-MCP-InstallerV1.1.cmd)
+- **Revision & Checksum History:** [`dist/Space-Engineers-1-MCP-InstallerV1.1-Revision-Notes--And-SHA256-Hashes.txt`](dist/Space-Engineers-1-MCP-InstallerV1.1-Revision-Notes--And-SHA256-Hashes.txt)
 - **Detailed Release Notes:** [`REVISION_NOTES.md`](REVISION_NOTES.md)
 
 Verify integrity in Windows PowerShell:
 ```powershell
-Get-FileHash .\dist\Space-Engineers-1-MCP-InstallerV1.0.cmd -Algorithm SHA256
+Get-FileHash .\dist\Space-Engineers-1-MCP-InstallerV1.1.cmd -Algorithm SHA256
 ```
 
 The 6-stage `SmartInstaller.ps1` wizard automatically:
@@ -24,12 +24,12 @@ The 6-stage `SmartInstaller.ps1` wizard automatically:
 2. Discovers **Space Engineers 1** across all Steam libraries (`HKCU:\Software\Valve\Steam` + `libraryfolders.vdf`), verifies all 49 `CubeBlocks/*.sbc` files, detects your **currently installed Steam DLCs**, and verifies `.NET Framework 4.8` + `csc.exe`.
 3. Acquires any missing Visual C++ Runtime, Python 3.12, `.NET 4.8`, or optional **Pulsar Plugin Loader** prerequisites (with explicit permission).
 4. Detects existing MCP installations or client registrations, stops running `se_mcp` processes to prevent file locks, and offers **In-Place Upgrade / Repair** (preserving your `config.json` auth token) or **Clean Reinstall**.
-5. Builds an isolated `.venv` (`mcp`, `pillow`, `httpx`), compiles a binary-matched `SpaceEngineersMcpBridge.dll` directly against your local `SpaceEngineers\Bin64` assemblies, safely merges `space-engineers` into your **Antigravity** (`mcp_config.json`), Claude Desktop, or Cursor config (UTF-8 without BOM + `.bak` backup), and creates Start Menu shortcuts.
+5. Builds an isolated `.venv` (`mcp`, `pillow`, `httpx`), compiles a binary-matched `SpaceEngineersMcpBridge.dll` and zero-Pulsar `SpaceEngineersMcpLauncher.exe` bootstrapper directly against your local `SpaceEngineers\Bin64` assemblies, safely merges `space-engineers` into your **Antigravity** (`mcp_config.json`), Claude Desktop, or Cursor config (UTF-8 without BOM + `.bak` backup), and creates Start Menu shortcuts.
 6. Executes a live MCP stdio JSON-RPC handshake self-test (`se-mcp-verify`) across all **41 tools**.
 
 ---
 
-## Core Capabilities (`V1.0` — 41 Tools)
+## Core Capabilities (`V1.1` — 41 Tools)
 
 ### 1. Installed-DLC Detection, Local SBC Block Catalog & Live Workshop Mod Sync
 - **1,576+ Vanilla & DLC Blocks Indexed Offline** (`se_get_dlc_and_mod_status`, `se_search_blocks`, `se_get_block_specs`): Parses `CubeBlocks/*.sbc`, `Components.sbc`, `Blueprints.sbc`, `GasProperties.sbc`, `Game/DLCs.sbc`, and `MyTexts.resx` English display names.
@@ -69,8 +69,8 @@ The 6-stage `SmartInstaller.ps1` wizard automatically:
 
 ```text
 ├── dist/
-│   ├── Space-Engineers-1-MCP-InstallerV1.0.cmd
-│   └── Space-Engineers-1-MCP-InstallerV1.0-Revision-Notes--And-SHA256-Hashes.txt
+│   ├── Space-Engineers-1-MCP-InstallerV1.1.cmd
+│   └── Space-Engineers-1-MCP-InstallerV1.1-Revision-Notes--And-SHA256-Hashes.txt
 ├── mcp_server/
 │   ├── server.py                 # Entrypoint shim
 │   └── se_mcp/
@@ -87,6 +87,8 @@ The 6-stage `SmartInstaller.ps1` wizard automatically:
 │       └── doctor.py             # CLI diagnostics (`se-mcp-doctor`)
 ├── bridge_plugin/
 │   ├── SpaceEngineersMcpBridge.csproj
+│   ├── LauncherProgram.cs            # Zero-Pulsar .NET 4.8 AppDomain plugin bootstrapper (SE v1.211+)
+│   ├── app.manifest                  # Win10/11 supportedOS + DPI awareness manifest for DirectX 11
 │   └── src/
 │       ├── PluginMain.cs         # VRage.Plugins.IPlugin entrypoint & config loader
 │       ├── RpcServer.cs          # 127.0.0.1 HttpListener + Bearer auth + Game-Thread queue
@@ -100,8 +102,8 @@ The 6-stage `SmartInstaller.ps1` wizard automatically:
 ├── configs/                      # Example Antigravity / MCP client config
 ├── tests/                        # End-to-end pytest verification suite (Outpost, Rover, Hybrid Shuttle)
 ├── docs/QUICKSTART.md            # Live launch & co-building workflow guide
-├── build_plugin.ps1              # Compiles SpaceEngineersMcpBridge.dll against local SE1 Bin64 (.NET 4.8)
-├── launch_se_with_mcp.bat        # Zero-install 1-click game launcher (`SpaceEngineers.exe -plugin ...`)
+├── build_plugin.ps1              # Compiles SpaceEngineersMcpBridge.dll & SpaceEngineersMcpLauncher.exe (.NET 4.8)
+├── launch_se_with_mcp.bat        # Zero-Pulsar 1-click game launcher (SpaceEngineersMcpLauncher.exe)
 ├── install_to_pulsar.ps1         # Optional helper to deploy plugin DLL to Pulsar
 ├── INSTALL.bat                   # Local folder installer entrypoint
 ├── REVISION_NOTES.md             # Complete release & technical architecture notes

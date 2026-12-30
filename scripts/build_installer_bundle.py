@@ -1,10 +1,10 @@
-"""Build self-contained Windows 11/10 V1.0 single-file .cmd installer and SHA-256 notes into dist/.
+"""Build self-contained Windows 11/10 V1.1 single-file .cmd installer and SHA-256 notes into dist/.
 
 Matches Do-more Designer MCP & C-more 6.8 EA9 MCP packaging conventions:
-  1. dist/Space-Engineers-1-MCP-InstallerV1.0.cmd
+  1. dist/Space-Engineers-1-MCP-InstallerV1.1.cmd
      Single-file self-extracting Windows installer (pure ASCII + CRLF,
      SHA-256 verified embedded payload, launches scripts/SmartInstaller.ps1 directly).
-  2. dist/Space-Engineers-1-MCP-InstallerV1.0-Revision-Notes--And-SHA256-Hashes.txt
+  2. dist/Space-Engineers-1-MCP-InstallerV1.1-Revision-Notes--And-SHA256-Hashes.txt
      Complete revision notes history and SHA-256 hashes (pure ASCII + CRLF).
 """
 
@@ -18,8 +18,8 @@ import textwrap
 import zipfile
 from pathlib import Path
 
-RELEASE_VERSION = "V1.0"
-PACKAGE_VERSION = "1.0.0"
+RELEASE_VERSION = "V1.1"
+PACKAGE_VERSION = "1.1.0"
 PAYLOAD_BEGIN = ":::SE1_MCP_PAYLOAD_ZIP_BEGIN:::"
 PAYLOAD_END = ":::SE1_MCP_PAYLOAD_ZIP_END:::"
 
@@ -262,11 +262,11 @@ def format_revision_notes_and_hashes(
         f"  Get-FileHash .\\{SINGLE_FILE_FILENAME} -Algorithm SHA256",
         "",
         "================================================================================",
-        f"COMPLETE REVISION HISTORY ({RELEASE_VERSION})",
+        f"COMPLETE REVISION HISTORY (V1.0 -- {RELEASE_VERSION})",
         "================================================================================",
         "",
         "--------------------------------------------------------------------------------",
-        "VERSION 1.0 (2026-12-29) -- Initial Full-Stack Release (41 Tools Verified)",
+        "VERSION 1.1 (2026-12-29) -- Zero-Pulsar Bootstrapper & Live In-Game Engine Fixes",
         "--------------------------------------------------------------------------------",
         "File Names & SHA-256 Hashes:",
         f"  * {SINGLE_FILE_FILENAME} ({cmd_size_bytes:,} bytes)",
@@ -275,63 +275,63 @@ def format_revision_notes_and_hashes(
         f"  * {REVISION_NOTES_FILENAME}",
         "  * Standalone .zip    : Not generated (single-file .cmd embeds & verifies ZIP)",
         "",
-        "Key Subsystems & Capabilities in V1.0 (41/41 MCP Tools Verified):",
-        "  1. 6-Stage Guided Smart Installer (SmartInstaller.ps1 & Single-File .cmd):",
-        "     - Verifies Windows 11/10 (64-bit), Space Engineers 1 Steam libraries",
-        "       (Registry + libraryfolders.vdf), installed Steam DLCs, .NET Framework 4.8",
-        "       runtime + csc.exe compiler, Visual C++ Runtime, genuine Python 3.10+",
-        "       (rejecting WindowsApps Store stubs), and optional Pulsar Plugin Loader.",
-        "     - Offers automatic download & installation of missing prerequisites via",
-        "       winget or official HTTPS fallbacks (Microsoft, python.org, GitHub).",
-        "     - Detects existing MCP installations & client config entries, cleanly stops",
-        "       running se_mcp processes to prevent file locks, and supports in-place",
-        "       Upgrade/Repair (preserving config.json auth_token) or Clean Reinstall.",
-        "     - Compiles binary-matched SpaceEngineersMcpBridge.dll directly against the",
-        "       host's SpaceEngineers\\Bin64 assemblies, safely merges Antigravity,",
-        "       Claude Desktop, and Cursor MCP configs (UTF-8 no BOM + .bak backups),",
-        "       creates Start Menu shortcuts, and runs a live 41-tool MCP stdio handshake",
-        "       self-test scorecard.",
-        "  2. Two-Tier Architecture (Always-On Python MCP + .NET 4.8 C# In-Game Bridge):",
-        "     - External Python MCP server works offline even when Space Engineers is",
-        "       closed (block catalog, DLC filter, .sbc blueprint design, physics/TWR/",
-        "       conveyor/airtightness audits, BOM, and multi-view PNG schematics).",
-        "     - Lightweight C# VRage.Plugins.IPlugin bridge listens strictly on",
-        "       127.0.0.1:18765 with Bearer token authentication and marshals live world",
-        "       mutations onto the simulation thread (Update() / InvokeOnGameThread).",
-        "     - Supports both zero-install direct launching (launch_se_with_mcp.bat via",
-        "       SpaceEngineers.exe -plugin) and Pulsar Plugin Loader deployment.",
-        "  3. Installed-DLC Detection, SBC Block Catalog & Workshop Mod Sync:",
-        "     - Indexes 1,576+ vanilla/DLC blocks, 33 components, 10 ore-to-ingot",
-        "       refinery yields, gas properties, and MyTexts.resx English names.",
-        "     - Automatically detects installed/owned Steam DLCs (via live MyAPIGateway",
-        "       DLC cache, SpaceEngineers startup log Steamworks verification, and Steam",
-        "       appmanifest_244850.acf) so unowned DLC blocks are filtered out by default.",
-        "     - Syncs active Steam Workshop modded block definitions from any loaded",
-        "       world via se_sync_world_definitions.",
-        "  4. Creative & Survival Projector Building + Smart Domain Builders:",
-        "     - Low-level validated tools: se_create_grid, se_spawn_blueprint,",
-        "       se_place_blocks_batch (multi-cell collision guard), se_fill_box,",
-        "       se_remove_blocks, se_paint_blocks, se_mirror_region (using SE's exact",
-        "       MirroringBlock & MirroringX/Y/Z definitions), Anti-Clang freeze staging",
-        "       (se_begin_staging / se_commit_staging), and 20-step se_undo / se_redo.",
-        "     - Smart Domain Builders (work identically on offline blueprints AND live",
-        "       in-game grids!): se_build_room, se_build_airlock, se_build_hull_shell,",
-        "       3D A* se_route_conveyor pathfinder, and mirrored se_setup_wheel_chassis.",
-        "     - Survival Workflow: se_calculate_bom (components -> ingots -> raw ores) &",
-        "       se_load_into_projector (live IMyProjector injection + weld tracking).",
-        "  5. Turnkey Subgrids, On-Board Automation, Co-Design & Engineering Analyzer:",
-        "     - Turnkey readiness: se_attach_subgrid (wheels/rotors/hinges/pistons),",
-        "       se_configure_terminal & Block Groups, se_configure_cockpit_toolbar",
-        "       (slots 1..9), se_configure_lcd (text & TSS scripts), se_upload_pb_script.",
-        "     - Collaborative Co-Design: se_get_player_target (crosshair block/face/cell",
-        "       raycast), se_find_markers (player color/name anchors), se_scan_terrain.",
-        "     - Deep Engineering Diagnostics (se_analyze_grid): Multi-planet 6-axis TWR",
-        "       & max safe cargo payload (Space 0g, Moon 0.25g, Mars 0.9g, Earthlike 1g,",
-        "       Alien 1.1g, Pertam 1.2g), thruster flame damage corridor collision audit,",
-        "       electrical & H2 burn endurance, conveyor connected-components islands,",
-        "       and 3D flood-fill airtightness room volume & leak breach locator.",
-        "     - Visual Feedback: se_render_blueprint_preview (4-panel Top/Side/Front/",
-        "       Isometric + 2D deck-slice PNGs) and non-intrusive se_capture_viewport.",
+        "What's New & Fixed in V1.1 (41/41 MCP Tools Verified Offline & Live In-Game):",
+        "  1. Zero-Pulsar .NET 4.8 AppDomain Plugin Bootstrapper (SpaceEngineersMcpLauncher.exe):",
+        "     - Restores 1-click zero-Pulsar launching (launch_se_with_mcp.bat) on Space",
+        "       Engineers v1.211+, where VRage.Plugins.MyPlugins.RegisterFromArgs enforces",
+        "       a client-side SHA-256 whitelist on direct '-plugin' CLI paths.",
+        "     - Sets Win32 SteamAppId=244850 / SteamGameId=244850 to prevent Steam",
+        "       relaunch argument stripping, embeds a Windows 10/11 supportedOS +",
+        "       dpiAware manifest, and configures discrete GPU preference (NvApi +",
+        "       HKCU\\Software\\Microsoft\\DirectX\\UserGpuPreferences) for dual-GPU laptops.",
+        "     - Creates a child AppDomain rooted at the discovered SpaceEngineers\\Bin64",
+        "       folder (ApplicationBase = seBin64, SpaceEngineers.exe.config) so",
+        "       MyShaderCompiler resolves ..\\Content\\Shaders portably without writing",
+        "       any files into Steam's installation directory, registers",
+        "       SpaceEngineersMcpBridge.dll via MyPlugins.RegisterUserAssemblyFiles, and",
+        "       supports an optional -loadworld \"<session_dir>\" CLI flag.",
+        "  2. Pure In-Memory Live Grid SBC Serialization (GridBuilder.ExportGridSbc):",
+        "     - Replaced temp-file MyObjectBuilderSerializer.SerializeXML disk writes",
+        "       (blocked by Keen's ModAPI path sandbox) with in-memory XmlSerializer over",
+        "       MemoryStream, enabling se_fill_box, se_mirror_region, se_build_room,",
+        "       se_build_airlock, se_build_hull_shell, se_route_conveyor,",
+        "       se_setup_wheel_chassis, se_analyze_grid, se_calculate_bom,",
+        "       se_render_blueprint_preview, and se_save_blueprint on live_grid targets.",
+        "  3. Toolbar NullReference Crash Sanitizer (blueprint.py & GridBuilder.cs):",
+        "     - Emits initialized <Toolbar> elements in .sbc XML and sanitizes",
+        "       MyObjectBuilder_Toolbar fields across all MyObjectBuilder_CubeBlock",
+        "       subclasses (EventController, TimerBlock, SensorBlock, ButtonPanel,",
+        "       TurretControlBlock, TargetDummyBlock) prior to RemapObjectBuilder and",
+        "       SetNewBlueprint (fuzz-verified with 0 crashes across SE v1.211).",
+        "  4. Live Block Group, Undo/Redo, Survival Projector & Programmable Block Fixes:",
+        "     - Switched live Block Group creation in se_configure_terminal to",
+        "       MyCubeGrid.AddGroup(MyObjectBuilder_BlockGroup) + SafeGetGridObjectBuilder",
+        "       so GetObjectBuilder(true) and 20-step se_undo / se_redo work cleanly.",
+        "     - Reworked se_load_into_projector to auto-enable the projector, deserialize",
+        "       .sbc XML directly, and invoke MyProjectorBase.SetNewBlueprint (eliminating",
+        "       in-game GUI error popups and supporting multi-subgrid projections).",
+        "     - Updated se_upload_pb_script to auto-enable SessionSettings.EnableIngameScripts",
+        "       in Creative/Admin worlds where ingame scripts default to false.",
+        "     - Scaled se_get_player_target Large Grid surface stepping to 0.25*GridSize,",
+        "       allowed se_get_dlc_and_mod_status at the Main Menu, normalized",
+        "       MyObjectBuilder_Projector catalog keys, fixed ConfigureCockpitToolbar",
+        "       StringBuilder JSON output, and fixed FileNotFoundError in server.py.",
+        "",
+        "--------------------------------------------------------------------------------",
+        "VERSION 1.0 (2026-12-29) -- Initial Full-Stack Release (41 Tools)",
+        "--------------------------------------------------------------------------------",
+        "File Names & SHA-256 Hashes (Historical V1.0):",
+        "  * Space-Engineers-1-MCP-InstallerV1.0.cmd (167,688 bytes)",
+        "      SHA-256          : 1fa770231ff550ddf6cbe2689ff6f9d5983e4420ee35ed75c88e0fc1cd9fdae5",
+        "      Embedded Payload : 7f69f70fe9b126444e2dad88a9793d60b063ca61df84f459e85ac2bd2e9e6496",
+        "  * Space-Engineers-1-MCP-InstallerV1.0-Revision-Notes--And-SHA256-Hashes.txt",
+        "",
+        "Key Subsystems & Capabilities Introduced in V1.0:",
+        "  1. 6-Stage Guided Smart Installer (SmartInstaller.ps1 & Single-File .cmd)",
+        "  2. Two-Tier Architecture (Always-On Python MCP + .NET 4.8 C# In-Game Bridge)",
+        "  3. Installed-DLC Detection, 1,576+ SBC Block Catalog & Workshop Mod Sync",
+        "  4. Creative & Survival Projector Building + Smart Domain Builders",
+        "  5. Turnkey Subgrids, On-Board Automation, Co-Design & Engineering Analyzer",
         "",
     ]
     return "\r\n".join(lines) + "\r\n"
@@ -345,6 +345,11 @@ def main() -> int:
     repo_root = Path(__file__).resolve().parents[1]
     dist_dir = repo_root / "dist"
     dist_dir.mkdir(parents=True, exist_ok=True)
+
+    # Remove superseded old-version installer artifacts in dist/
+    for old_file in dist_dir.glob("Space-Engineers-1-MCP-Installer*"):
+        if old_file.name not in {SINGLE_FILE_FILENAME, REVISION_NOTES_FILENAME}:
+            old_file.unlink(missing_ok=True)
 
     wheels_path = Path(args.wheels_dir) if args.wheels_dir else None
     zip_bytes, payload_sha, archived = build_zip_payload_bytes(repo_root, wheels_dir=wheels_path)

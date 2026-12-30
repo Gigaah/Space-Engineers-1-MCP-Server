@@ -538,6 +538,22 @@ def _serialize_cube_grid(grid: CubeGridModel) -> ET.Element:
             # and we also preserve scalar extra_fields
             pass
 
+        _TOOLBAR_XSI_TYPES = {
+            "MyObjectBuilder_EventControllerBlock",
+            "MyObjectBuilder_TimerBlock",
+            "MyObjectBuilder_SensorBlock",
+            "MyObjectBuilder_ButtonPanel",
+            "MyObjectBuilder_TurretControlBlock",
+            "MyObjectBuilder_TargetDummyBlock",
+            "MyObjectBuilder_DefensiveCombatBlock",
+            "MyObjectBuilder_OffensiveCombatBlock",
+        }
+        if blk.xsi_type in _TOOLBAR_XSI_TYPES and "Toolbar" not in blk.extra_fields:
+            tb_el = ET.SubElement(b_el, "Toolbar")
+            ET.SubElement(tb_el, "ToolbarType").text = "Character"
+            ET.SubElement(tb_el, "SelectedSlot", {f"{{{XSI_NS}}}nil": "true"})
+            ET.SubElement(tb_el, "Slots")
+
         # Creative/Survival spawn-readiness defaults for batteries & gas tanks
         if blk.type_id == "BatteryBlock" and "CurrentStoredPower" not in blk.extra_fields:
             ET.SubElement(b_el, "CurrentStoredPower").text = str(blk.extra_fields.get("CurrentStoredPower", 3.0))

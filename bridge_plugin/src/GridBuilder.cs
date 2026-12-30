@@ -37,7 +37,17 @@ namespace SpaceEngineersMcpBridge
         private void PushUndoSnapshot(IMyCubeGrid grid)
         {
             if (grid == null) return;
-            var ob = (MyObjectBuilder_CubeGrid)grid.GetObjectBuilder(true);
+            MyObjectBuilder_CubeGrid ob;
+            try
+            {
+                ob = SafeGetGridObjectBuilder(grid);
+            }
+            catch
+            {
+                return;
+            }
+            if (ob == null) return;
+
             List<MyObjectBuilder_CubeGrid> stack;
             if (!_undoStacks.TryGetValue(grid.EntityId, out stack))
             {
@@ -51,6 +61,68 @@ namespace SpaceEngineersMcpBridge
             List<MyObjectBuilder_CubeGrid> redo;
             if (_redoStacks.TryGetValue(grid.EntityId, out redo))
                 redo.Clear();
+        }
+
+        private MyObjectBuilder_CubeGrid SafeGetGridObjectBuilder(IMyCubeGrid grid)
+        {
+            try
+            {
+                return (MyObjectBuilder_CubeGrid)grid.GetObjectBuilder(true);
+            }
+            catch
+            {
+                // Fallback manual grid builder construction if a modded/uninitialized block throws inside GetObjectBuilder(true)
+                var ob = new MyObjectBuilder_CubeGrid
+                {
+                    EntityId = grid.EntityId,
+                    GridSizeEnum = grid.GridSizeEnum,
+                    IsStatic = grid.IsStatic,
+                    DisplayName = grid.DisplayName,
+                    CreatePhysics = true,
+                    DampenersEnabled = true,
+                    PersistentFlags = MyPersistentEntityFlags2.InScene | MyPersistentEntityFlags2.CastShadows,
+                    PositionAndOrientation = new MyPositionAndOrientation(grid.WorldMatrix)
+                };
+                var blocks = new List<IMySlimBlock>();
+                grid.GetBlocks(blocks);
+                foreach (IMySlimBlock b in blocks)
+                {
+                    try
+                    {
+                        ob.CubeBlocks.Add(b.GetObjectBuilder(true));
+                    }
+                    catch
+                    {
+                        try { ob.CubeBlocks.Add(b.GetObjectBuilder(false)); } catch { }
+                    }
+                }
+                return ob;
+            }
+        }
+
+        public static void SanitizeCubeBlockBuilder(MyObjectBuilder_CubeBlock blk)
+        {
+            if (blk == null) return;
+            foreach (System.Reflection.FieldInfo f in blk.GetType().GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+            {
+                if (f.FieldType == typeof(MyObjectBuilder_Toolbar) && f.GetValue(blk) == null)
+                {
+                    f.SetValue(blk, new MyObjectBuilder_Toolbar());
+                }
+            }
+        }
+
+        public static void SanitizeGridBuilders(IEnumerable<MyObjectBuilder_CubeGrid> grids)
+        {
+            if (grids == null) return;
+            foreach (MyObjectBuilder_CubeGrid g in grids)
+            {
+                if (g == null || g.CubeBlocks == null) continue;
+                foreach (MyObjectBuilder_CubeBlock blk in g.CubeBlocks)
+                {
+                    SanitizeCubeBlockBuilder(blk);
+                }
+            }
         }
 
         private MyObjectBuilder_CubeBlock BuildBlockObjectBuilder(Dictionary<string, object> spec, long ownerId)
@@ -105,6 +177,7 @@ namespace SpaceEngineersMcpBridge
                 tankOb.FilledRatio = 1.0f;
             }
 
+            SanitizeCubeBlockBuilder(blockOb);
             return blockOb;
         }
 
@@ -307,6 +380,9 @@ namespace SpaceEngineersMcpBridge
                         tank.FilledRatio = 1.0f;
                 }
             }
+
+            // Sanitize any omitted <Toolbar /> fields (e.g. EventController, TimerBlock, SensorBlock, ButtonPanel) before Remap!
+            SanitizeGridBuilders(grids);
 
             // RemapObjectBuilderCollection preserves internal TopBlockId links between main grid suspensions/rotors and subgrids!
             MyAPIGateway.Entities.RemapObjectBuilderCollection(grids);
@@ -571,7 +647,7 @@ namespace SpaceEngineersMcpBridge
                 redo = new List<MyObjectBuilder_CubeGrid>();
                 _redoStacks[grid.EntityId] = redo;
             }
-            redo.Add((MyObjectBuilder_CubeGrid)grid.GetObjectBuilder(true));
+            redo.Add(SafeGetGridObjectBuilder(grid));
 
             long newId = ReplaceGridWithSnapshot(grid, targetState);
             return new Dictionary<string, object>
@@ -597,7 +673,7 @@ namespace SpaceEngineersMcpBridge
                 undo = new List<MyObjectBuilder_CubeGrid>();
                 _undoStacks[grid.EntityId] = undo;
             }
-            undo.Add((MyObjectBuilder_CubeGrid)grid.GetObjectBuilder(true));
+            undo.Add(SafeGetGridObjectBuilder(grid));
 
             long newId = ReplaceGridWithSnapshot(grid, targetState);
             return new Dictionary<string, object>
@@ -652,7 +728,7 @@ namespace SpaceEngineersMcpBridge
             var obs = new List<MyObjectBuilder_CubeGrid>();
             foreach (IMyCubeGrid g in groupGrids)
             {
-                obs.Add((MyObjectBuilder_CubeGrid)g.GetObjectBuilder(true));
+                obs.Add(SafeGetGridObjectBuilder(g));
             }
 
             var defs = new MyObjectBuilder_Definitions();
@@ -664,24 +740,21 @@ namespace SpaceEngineersMcpBridge
             };
             defs.ShipBlueprints = new MyObjectBuilder_ShipBlueprintDefinition[] { bp };
 
-            string tempFile = Path.Combine(Path.GetTempPath(), "se_mcp_export_" + Guid.NewGuid().ToString("N") + ".sbc");
-            try
+            using (var ms = new MemoryStream())
             {
-                MyObjectBuilderSerializer.SerializeXML(tempFile, false, defs);
-                string xml = File.ReadAllText(tempFile, Encoding.UTF8);
-                return new Dictionary<string, object>
+                var xmlSer = new System.Xml.Serialization.XmlSerializer(typeof(MyObjectBuilder_Definitions));
+                using (var sw = new StreamWriter(ms, new UTF8Encoding(false)))
                 {
-                    { "grid_id", rootGrid.EntityId },
-                    { "display_name", rootGrid.DisplayName },
-                    { "subgrid_count", obs.Count },
-                    { "sbc_xml", xml }
-                };
-            }
-            finally
-            {
-                if (File.Exists(tempFile))
-                {
-                    try { File.Delete(tempFile); } catch { }
+                    xmlSer.Serialize(sw, defs);
+                    sw.Flush();
+                    string xml = Encoding.UTF8.GetString(ms.ToArray());
+                    return new Dictionary<string, object>
+                    {
+                        { "grid_id", rootGrid.EntityId },
+                        { "display_name", rootGrid.DisplayName },
+                        { "subgrid_count", obs.Count },
+                        { "sbc_xml", xml }
+                    };
                 }
             }
         }

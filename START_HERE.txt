@@ -1,14 +1,15 @@
 SPACE ENGINEERS 1 MCP SERVER - QUICK START
 ==========================================
 
-1. Double-click INSTALL.bat (or the single-file Space-Engineers-1-MCP-InstallerV1.0.cmd).
+1. Double-click INSTALL.bat (or the single-file Space-Engineers-1-MCP-InstallerV1.1.cmd).
 2. Follow the 6-stage guided installer:
    - Checks Windows 11/10, Space Engineers 1, Installed DLCs, .NET 4.8 compiler,
      Visual C++ Runtime, Python 3.10+, and optional Pulsar Plugin Loader.
    - Offers to automatically download & install any missing prerequisites.
    - Safely upgrades or repairs any existing installation while preserving your
      config.json token and local blueprints.
-   - Compiles SpaceEngineersMcpBridge.dll directly against your local Space Engineers Bin64.
+   - Compiles SpaceEngineersMcpBridge.dll & zero-Pulsar SpaceEngineersMcpLauncher.exe
+     directly against your local Space Engineers Bin64.
    - Auto-configures Antigravity, Claude Desktop, and/or Cursor MCP settings.
    - Runs a live MCP stdio self-test verifying all 41 tools.
 3. Restart your AI client to activate 'space-engineers'.

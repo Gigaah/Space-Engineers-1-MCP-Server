@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "space-engineers-mcp"
-version = "1.0.0"
+version = "1.1.0"
 description = "Windows 11/10 MCP Server & C# In-Game Bridge Plugin for Space Engineers 1 (41 Tools: Live Creative & Survival Projector Building, Smart Rooms/Airlocks/Hulls/A* Conveyors/Rover Wheel Chassis, Crosshair & Marker Co-Design, Installed-DLC & Mod Sync, Multi-Planet Physics/Flame/Conveyor/Airtightness Engineering Audits, and Multi-View/Slice PNG Schematics)."
 readme = "README.md"
 license = { text = "MIT" }

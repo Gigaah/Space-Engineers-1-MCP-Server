@@ -413,7 +413,7 @@ function Install-PythonAuto {
 function Install-PulsarAuto {
     Write-Info "Fetching latest SpaceGT/Pulsar release from GitHub..."
     try {
-        $headers = @{ "User-Agent" = "SpaceEngineersMCP-Installer/1.0" }
+        $headers = @{ "User-Agent" = "SpaceEngineersMCP-Installer/1.1" }
         $rel = Invoke-RestMethod -Uri $PulsarReleasesApi -Headers $headers -TimeoutSec 15
         $asset = $rel.assets | Where-Object { $_.name -match "\.zip$|\.exe$" -and $_.name -notmatch "Linux" } | Select-Object -First 1
         if ($asset) {
@@ -463,7 +463,7 @@ function New-WindowsShortcut {
 # ===========================================================================
 
 if (-not $Unattended) { Clear-Host }
-Write-Banner "Space Engineers 1 MCP Server & In-Game Bridge - Installer V1.0"
+Write-Banner "Space Engineers 1 MCP Server & In-Game Bridge - Installer V1.1"
 
 Write-Host ""
 Write-Host "  Welcome! This installer sets up everything needed for your AI assistant" -ForegroundColor White
@@ -771,7 +771,7 @@ $seRootEsc = if ($seInfo.Found -and $seInfo.RootDir) { $seInfo.RootDir } else { 
 & $VenvPython -c "import os, sys; os.environ['SE_MCP_CONFIG'] = sys.argv[1]; from pathlib import Path; from se_mcp.config import load_or_create_config, save_config; cfg = load_or_create_config(Path(sys.argv[1])); cfg.bridge_port = int(sys.argv[2]); cfg.se_install_dir = sys.argv[3] or cfg.se_install_dir; save_config(cfg, Path(sys.argv[1]))" $TargetConfigJson "$TargetPort" $seRootEsc
 Write-Ok "Updated config.json (port=$TargetPort, auth_token ready)."
 
-# Update launch_se_with_mcp.bat with the exact discovered Bin64 path & Compile SpaceEngineersMcpBridge.dll
+# Update launch_se_with_mcp.bat with the exact discovered Bin64 path & Compile SpaceEngineersMcpBridge.dll + zero-Pulsar SpaceEngineersMcpLauncher.exe
 if ($seInfo.Found -and $seInfo.Bin64Dir) {
     $launcherPath = Join-Path $TargetDir "launch_se_with_mcp.bat"
     $launcherLines = @(
@@ -779,24 +779,37 @@ if ($seInfo.Found -and $seInfo.Bin64Dir) {
         "setlocal",
         "set `"SE_BIN64=$($seInfo.Bin64Dir)`"",
         "set `"PLUGIN_DLL=%~dp0bridge_plugin\bin\Release\SpaceEngineersMcpBridge.dll`"",
+        "set `"LAUNCHER_EXE=%~dp0bridge_plugin\bin\Release\SpaceEngineersMcpLauncher.exe`"",
         "set `"SE_MCP_CONFIG=%~dp0config.json`"",
+        "set `"SteamAppId=244850`"",
+        "set `"SteamGameId=244850`"",
         "",
         "if not exist `"%PLUGIN_DLL%`" (",
-        "    echo [SpaceEngineersMCP] Compiling plugin DLL...",
+        "    echo [SpaceEngineersMCP] Compiling plugin DLL and bootstrapper...",
         "    powershell -NoProfile -ExecutionPolicy Bypass -File `"%~dp0build_plugin.ps1`" -SEBin64 `"%SE_BIN64%`"",
+        ")",
+        "if not exist `"%LAUNCHER_EXE%`" (",
+        "    echo [SpaceEngineersMCP] Compiling zero-Pulsar launcher bootstrapper...",
+        "    powershell -NoProfile -ExecutionPolicy Bypass -File `"%~dp0build_plugin.ps1`" -SEBin64 `"%SE_BIN64%`"",
+        ")",
+        "",
+        "if not exist `"%SE_BIN64%\SpaceEngineers.exe`" (",
+        "    echo [ERROR] SpaceEngineers.exe not found at `"%SE_BIN64%\SpaceEngineers.exe`"",
+        "    pause",
+        "    exit /b 1",
         ")",
         "",
         "echo [SpaceEngineersMCP] Launching Space Engineers 1 with MCP Bridge Plugin (port $TargetPort)...",
         "pushd `"%SE_BIN64%`"",
-        "start `"`" `"%SE_BIN64%\SpaceEngineers.exe`" -plugin `"%PLUGIN_DLL%`"",
+        "start `"`" `"%LAUNCHER_EXE%`" -sebin64 `"%SE_BIN64%`" -plugin `"%PLUGIN_DLL%`" %*",
         "popd"
     )
     [System.IO.File]::WriteAllText($launcherPath, ($launcherLines -join "`r`n") + "`r`n", [System.Text.Encoding]::ASCII)
 
     if ($net48.HasCsc) {
-        Write-Info "Compiling SpaceEngineersMcpBridge.dll against $($seInfo.Bin64Dir) ..."
+        Write-Info "Compiling SpaceEngineersMcpBridge.dll & SpaceEngineersMcpLauncher.exe against $($seInfo.Bin64Dir) ..."
         & (Join-Path $TargetDir "build_plugin.ps1") -SEBin64 $seInfo.Bin64Dir
-        Write-Ok "Compiled binary-matched SpaceEngineersMcpBridge.dll."
+        Write-Ok "Compiled binary-matched SpaceEngineersMcpBridge.dll & zero-Pulsar SpaceEngineersMcpLauncher.exe."
     }
 }
 

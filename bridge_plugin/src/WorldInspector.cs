@@ -232,10 +232,10 @@ namespace SpaceEngineersMcpBridge
 
         public Dictionary<string, object> GetDlcAndModStatus()
         {
-            ParamHelper.EnsureWorldLoaded();
+            bool inWorld = MyAPIGateway.Session != null;
             var owned = CollectOwnedDlcs();
             var mods = new List<Dictionary<string, object>>();
-            if (MyAPIGateway.Session.Mods != null)
+            if (inWorld && MyAPIGateway.Session.Mods != null)
             {
                 foreach (var mod in MyAPIGateway.Session.Mods)
                 {
@@ -249,6 +249,7 @@ namespace SpaceEngineersMcpBridge
             }
             return new Dictionary<string, object>
             {
+                { "world_loaded", inWorld },
                 { "owned_dlc_app_ids", owned.Item1 },
                 { "owned_dlc_subtypes", owned.Item2 },
                 { "active_mods_count", mods.Count },
@@ -319,10 +320,18 @@ namespace SpaceEngineersMcpBridge
             if (hitEnt is IMyCubeGrid)
             {
                 var grid = (IMyCubeGrid)hitEnt;
-                // Step 8cm inside the surface to hit the exact occupied cell, and 8cm outside for placement adjacent cell!
+                // Step 1/4 grid cell inside the surface to hit the exact occupied cell, and 1/4 grid cell outside for the adjacent placement cell!
                 Vector3D normalD = new Vector3D(hit.Normal);
-                Vector3I insideCell = grid.WorldToGridInteger(hit.Position - normalD * 0.08);
-                Vector3I adjacentPlaceCell = grid.WorldToGridInteger(hit.Position + normalD * 0.08);
+                double stepM = Math.Max(0.15, grid.GridSize * 0.25);
+                Vector3I insideCell = grid.WorldToGridInteger(hit.Position - normalD * stepM);
+                Vector3I adjacentPlaceCell = grid.WorldToGridInteger(hit.Position + normalD * stepM);
+                if (adjacentPlaceCell == insideCell)
+                {
+                    MatrixD invW = MatrixD.Invert(grid.WorldMatrix);
+                    Vector3D lnD = Vector3D.TransformNormal(normalD, invW);
+                    Base6Directions.Direction fd = Base6Directions.GetClosestDirection(new Vector3((float)lnD.X, (float)lnD.Y, (float)lnD.Z));
+                    adjacentPlaceCell = insideCell + Base6Directions.GetIntVector(fd);
+                }
                 IMySlimBlock slim = grid.GetCubeBlock(insideCell);
 
                 // Resolve grid-local face direction
