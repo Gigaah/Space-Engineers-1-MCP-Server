@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "space-engineers": {
+      "command": "%LOCALAPPDATA%\\Space-Engineers-MCP\\.venv\\Scripts\\python.exe",
+      "args": [
+        "-m",
+        "se_mcp.server"
+      ],
+      "env": {
+        "SE_MCP_CONFIG": "%LOCALAPPDATA%\\Space-Engineers-MCP\\config.json"
+      }
+    }
+  }
+}

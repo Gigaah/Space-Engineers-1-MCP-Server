@@ -1,0 +1,51 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "space-engineers-mcp"
+version = "1.0.0"
+description = "Windows 11/10 MCP Server & C# In-Game Bridge Plugin for Space Engineers 1 (41 Tools: Live Creative & Survival Projector Building, Smart Rooms/Airlocks/Hulls/A* Conveyors/Rover Wheel Chassis, Crosshair & Marker Co-Design, Installed-DLC & Mod Sync, Multi-Planet Physics/Flame/Conveyor/Airtightness Engineering Audits, and Multi-View/Slice PNG Schematics)."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [
+    { name = "Space Engineers MCP Contributors" }
+]
+keywords = [
+    "mcp",
+    "space-engineers",
+    "vrage",
+    "game-ai",
+    "cad",
+    "engineering",
+    "windows",
+]
+dependencies = [
+    "mcp>=1.12.0",
+    "pillow>=10.0.0",
+    "httpx>=0.27.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+space-engineers-mcp = "se_mcp.server:main"
+se-mcp-doctor = "se_mcp.doctor:main"
+se-mcp-verify = "se_mcp.installer_verify:main"
+
+[project.urls]
+Homepage = "https://github.com/Gigaah/Space-Engineers-1-MCP-Server"
+Repository = "https://github.com/Gigaah/Space-Engineers-1-MCP-Server"
+Issues = "https://github.com/Gigaah/Space-Engineers-1-MCP-Server/issues"
+Changelog = "https://github.com/Gigaah/Space-Engineers-1-MCP-Server/blob/main/CHANGELOG.md"
+
+[tool.hatch.build.targets.wheel]
+packages = ["mcp_server/se_mcp"]
+dev-mode-dirs = ["mcp_server"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

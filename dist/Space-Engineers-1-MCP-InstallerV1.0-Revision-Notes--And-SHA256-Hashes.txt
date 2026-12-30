@@ -1,0 +1,96 @@
+================================================================================
+SPACE ENGINEERS 1 MCP SERVER & IN-GAME BRIDGE PLUGIN (WINDOWS 11 / 10)
+INSTALLER V1.0 -- REVISION NOTES HISTORY & SHA-256 HASHES
+================================================================================
+Release Date      : 2026-12-29
+Current Version   : V1.0 (Package v1.0.0 -- 41 Tools)
+Installer File    : Space-Engineers-1-MCP-InstallerV1.0.cmd
+Privilege Model   : Standard User (Medium Integrity / Zero UAC Elevation Required)
+Target Platform   : Windows 11 / 10 (64-bit) + Space Engineers 1 (.NET 4.8)
+Coexistence       : Installs to %LOCALAPPDATA%\Space-Engineers-MCP as
+                    'space-engineers' (localhost bridge port 18765) alongside
+                    Do-more Designer BRX, C-more EA7, and C-more EA9 MCP servers
+================================================================================
+
+CURRENT RELEASE (V1.0) SHA-256 CHECKSUMS
+----------------------------------------
+1fa770231ff550ddf6cbe2689ff6f9d5983e4420ee35ed75c88e0fc1cd9fdae5  Space-Engineers-1-MCP-InstallerV1.0.cmd
+  File Size                  : 167,688 bytes
+  Embedded Payload SHA-256   : 7f69f70fe9b126444e2dad88a9793d60b063ca61df84f459e85ac2bd2e9e6496
+  Embedded Payload Size      : 120,718 bytes (37 bundled files)
+
+Windows PowerShell Verification Command:
+  Get-FileHash .\Space-Engineers-1-MCP-InstallerV1.0.cmd -Algorithm SHA256
+
+================================================================================
+COMPLETE REVISION HISTORY (V1.0)
+================================================================================
+
+--------------------------------------------------------------------------------
+VERSION 1.0 (2026-12-29) -- Initial Full-Stack Release (41 Tools Verified)
+--------------------------------------------------------------------------------
+File Names & SHA-256 Hashes:
+  * Space-Engineers-1-MCP-InstallerV1.0.cmd (167,688 bytes)
+      SHA-256          : 1fa770231ff550ddf6cbe2689ff6f9d5983e4420ee35ed75c88e0fc1cd9fdae5
+      Embedded Payload : 7f69f70fe9b126444e2dad88a9793d60b063ca61df84f459e85ac2bd2e9e6496
+  * Space-Engineers-1-MCP-InstallerV1.0-Revision-Notes--And-SHA256-Hashes.txt
+  * Standalone .zip    : Not generated (single-file .cmd embeds & verifies ZIP)
+
+Key Subsystems & Capabilities in V1.0 (41/41 MCP Tools Verified):
+  1. 6-Stage Guided Smart Installer (SmartInstaller.ps1 & Single-File .cmd):
+     - Verifies Windows 11/10 (64-bit), Space Engineers 1 Steam libraries
+       (Registry + libraryfolders.vdf), installed Steam DLCs, .NET Framework 4.8
+       runtime + csc.exe compiler, Visual C++ Runtime, genuine Python 3.10+
+       (rejecting WindowsApps Store stubs), and optional Pulsar Plugin Loader.
+     - Offers automatic download & installation of missing prerequisites via
+       winget or official HTTPS fallbacks (Microsoft, python.org, GitHub).
+     - Detects existing MCP installations & client config entries, cleanly stops
+       running se_mcp processes to prevent file locks, and supports in-place
+       Upgrade/Repair (preserving config.json auth_token) or Clean Reinstall.
+     - Compiles binary-matched SpaceEngineersMcpBridge.dll directly against the
+       host's SpaceEngineers\Bin64 assemblies, safely merges Antigravity,
+       Claude Desktop, and Cursor MCP configs (UTF-8 no BOM + .bak backups),
+       creates Start Menu shortcuts, and runs a live 41-tool MCP stdio handshake
+       self-test scorecard.
+  2. Two-Tier Architecture (Always-On Python MCP + .NET 4.8 C# In-Game Bridge):
+     - External Python MCP server works offline even when Space Engineers is
+       closed (block catalog, DLC filter, .sbc blueprint design, physics/TWR/
+       conveyor/airtightness audits, BOM, and multi-view PNG schematics).
+     - Lightweight C# VRage.Plugins.IPlugin bridge listens strictly on
+       127.0.0.1:18765 with Bearer token authentication and marshals live world
+       mutations onto the simulation thread (Update() / InvokeOnGameThread).
+     - Supports both zero-install direct launching (launch_se_with_mcp.bat via
+       SpaceEngineers.exe -plugin) and Pulsar Plugin Loader deployment.
+  3. Installed-DLC Detection, SBC Block Catalog & Workshop Mod Sync:
+     - Indexes 1,576+ vanilla/DLC blocks, 33 components, 10 ore-to-ingot
+       refinery yields, gas properties, and MyTexts.resx English names.
+     - Automatically detects installed/owned Steam DLCs (via live MyAPIGateway
+       DLC cache, SpaceEngineers startup log Steamworks verification, and Steam
+       appmanifest_244850.acf) so unowned DLC blocks are filtered out by default.
+     - Syncs active Steam Workshop modded block definitions from any loaded
+       world via se_sync_world_definitions.
+  4. Creative & Survival Projector Building + Smart Domain Builders:
+     - Low-level validated tools: se_create_grid, se_spawn_blueprint,
+       se_place_blocks_batch (multi-cell collision guard), se_fill_box,
+       se_remove_blocks, se_paint_blocks, se_mirror_region (using SE's exact
+       MirroringBlock & MirroringX/Y/Z definitions), Anti-Clang freeze staging
+       (se_begin_staging / se_commit_staging), and 20-step se_undo / se_redo.
+     - Smart Domain Builders (work identically on offline blueprints AND live
+       in-game grids!): se_build_room, se_build_airlock, se_build_hull_shell,
+       3D A* se_route_conveyor pathfinder, and mirrored se_setup_wheel_chassis.
+     - Survival Workflow: se_calculate_bom (components -> ingots -> raw ores) &
+       se_load_into_projector (live IMyProjector injection + weld tracking).
+  5. Turnkey Subgrids, On-Board Automation, Co-Design & Engineering Analyzer:
+     - Turnkey readiness: se_attach_subgrid (wheels/rotors/hinges/pistons),
+       se_configure_terminal & Block Groups, se_configure_cockpit_toolbar
+       (slots 1..9), se_configure_lcd (text & TSS scripts), se_upload_pb_script.
+     - Collaborative Co-Design: se_get_player_target (crosshair block/face/cell
+       raycast), se_find_markers (player color/name anchors), se_scan_terrain.
+     - Deep Engineering Diagnostics (se_analyze_grid): Multi-planet 6-axis TWR
+       & max safe cargo payload (Space 0g, Moon 0.25g, Mars 0.9g, Earthlike 1g,
+       Alien 1.1g, Pertam 1.2g), thruster flame damage corridor collision audit,
+       electrical & H2 burn endurance, conveyor connected-components islands,
+       and 3D flood-fill airtightness room volume & leak breach locator.
+     - Visual Feedback: se_render_blueprint_preview (4-panel Top/Side/Front/
+       Isometric + 2D deck-slice PNGs) and non-intrusive se_capture_viewport.
+
